@@ -1,17 +1,17 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
+import {
+  boolean,
+  double,
+  int,
+  json,
+  mysqlEnum,
+  mysqlTable,
+  text,
+  timestamp,
+  varchar,
+} from "drizzle-orm/mysql-core";
 
-/**
- * Core user table backing auth flow.
- * Extend this file with additional tables as your product grows.
- * Columns use camelCase to match both database fields and generated types.
- */
 export const users = mysqlTable("users", {
-  /**
-   * Surrogate primary key. Auto-incremented numeric value managed by the database.
-   * Use this for relations between tables.
-   */
   id: int("id").autoincrement().primaryKey(),
-  /** Manus OAuth identifier (openId) returned from the OAuth callback. Unique per user. */
   openId: varchar("openId", { length: 64 }).notNull().unique(),
   name: text("name"),
   email: varchar("email", { length: 320 }),
@@ -25,4 +25,310 @@ export const users = mysqlTable("users", {
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
-// TODO: Add your tables here
+export const slopes = mysqlTable("slopes", {
+  id: int("id").autoincrement().primaryKey(),
+  slopeNo: varchar("slopeNo", { length: 48 }).notNull().unique(),
+  name: varchar("name", { length: 200 }).notNull(),
+  district: varchar("district", { length: 80 }).notNull(),
+  locationDesc: text("locationDesc").notNull(),
+  ownership: mysqlEnum("ownership", ["government", "private", "mixed"]).notNull(),
+  responsibleParty: varchar("responsibleParty", { length: 160 }).notNull(),
+  featureType: mysqlEnum("featureType", [
+    "cut_slope",
+    "fill_slope",
+    "retaining_wall",
+    "disturbed_terrain",
+  ]).notNull(),
+  consequenceCategory: mysqlEnum("consequenceCategory", ["cat1", "cat2", "cat3"]).notNull(),
+  slopeHeightM: double("slopeHeightM").notNull(),
+  slopeAngleDeg: double("slopeAngleDeg").notNull(),
+  slopeAreaSqm: double("slopeAreaSqm").notNull(),
+  latitude: double("latitude").notNull(),
+  longitude: double("longitude").notNull(),
+  csdiModelAvailable: boolean("csdiModelAvailable").default(true).notNull(),
+  cadAirspaceZone: mysqlEnum("cadAirspaceZone", [
+    "standard_a1_a2",
+    "advanced_ac002",
+    "restricted_rfz",
+  ]).notNull(),
+  maintenanceManualRef: varchar("maintenanceManualRef", { length: 120 }),
+  accessPathNotes: text("accessPathNotes"),
+  lastRoutineDate: varchar("lastRoutineDate", { length: 32 }),
+  nextRoutineDue: varchar("nextRoutineDue", { length: 32 }),
+  nextEngineerDue: varchar("nextEngineerDue", { length: 32 }),
+  drainageInventory: json("drainageInventory").$type<{
+    uChannels: number;
+    steppedChannels: number;
+    catchpits: number;
+    weepholes: number;
+  }>(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type Slope = typeof slopes.$inferSelect;
+export type InsertSlope = typeof slopes.$inferInsert;
+
+export interface WaypointItem {
+  index: number;
+  lat: number;
+  lng: number;
+  altM: number;
+  gimbalPitch: number;
+  gimbalYaw: number;
+  action: "takePhoto" | "hoverCheck" | "gimbalSweep";
+  targetFeature: string;
+}
+
+export const missions = mysqlTable("missions", {
+  id: int("id").autoincrement().primaryKey(),
+  slopeId: int("slopeId").notNull(),
+  missionCode: varchar("missionCode", { length: 64 }).notNull().unique(),
+  name: varchar("name", { length: 200 }).notNull(),
+  templateType: mysqlEnum("templateType", [
+    "full_face",
+    "drainage_focused",
+    "targeted_reinspection",
+  ]).notNull(),
+  deliveryFormat: mysqlEnum("deliveryFormat", [
+    "format1_cloud",
+    "format2_edge",
+    "format3_dock",
+    "format4_mobile",
+  ])
+    .default("format1_cloud")
+    .notNull(),
+  droneModel: varchar("droneModel", { length: 48 }).notNull(),
+  payloadModel: varchar("payloadModel", { length: 48 }).notNull(),
+  standoffDistM: double("standoffDistM").notNull(),
+  flightSpeedMs: double("flightSpeedMs").notNull(),
+  frontOverlapPct: int("frontOverlapPct").notNull(),
+  sideOverlapPct: int("sideOverlapPct").notNull(),
+  gimbalPitchDeg: int("gimbalPitchDeg").notNull(),
+  gsdCmPx: double("gsdCmPx").notNull(),
+  estimatedDurationMin: double("estimatedDurationMin").notNull(),
+  waypointCount: int("waypointCount").notNull(),
+  clearanceChecked: boolean("clearanceChecked").default(true).notNull(),
+  cadPermissionRef: varchar("cadPermissionRef", { length: 120 }),
+  cadComplianceStatus: mysqlEnum("cadComplianceStatus", [
+    "cleared_vlos",
+    "pending_ac002",
+    "pending_ac016_dock",
+  ])
+    .default("cleared_vlos")
+    .notNull(),
+  waypointsJson: json("waypointsJson").$type<WaypointItem[]>().notNull(),
+  status: mysqlEnum("status", ["draft", "simulated", "exported", "flown"])
+    .default("simulated")
+    .notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type Mission = typeof missions.$inferSelect;
+export type InsertMission = typeof missions.$inferInsert;
+
+export const inspections = mysqlTable("inspections", {
+  id: int("id").autoincrement().primaryKey(),
+  slopeId: int("slopeId").notNull(),
+  missionId: int("missionId"),
+  batchCode: varchar("batchCode", { length: 64 }).notNull().unique(),
+  title: varchar("title", { length: 200 }).notNull(),
+  inspectionType: mysqlEnum("inspectionType", [
+    "routine_visual",
+    "post_rainstorm",
+    "targeted_followup",
+  ]).notNull(),
+  inspectionDate: varchar("inspectionDate", { length: 32 }).notNull(),
+  weatherCondition: varchar("weatherCondition", { length: 80 }).notNull(),
+  pilotName: varchar("pilotName", { length: 80 }).notNull(),
+  droneUsed: varchar("droneUsed", { length: 80 }).notNull(),
+  coverageScorePct: int("coverageScorePct").default(92).notNull(),
+  qualitySummary: json("qualitySummary").$type<{
+    totalImages: number;
+    blurFlagged: number;
+    exposureFlagged: number;
+    privacyMasked: number;
+    coverageGaps: string[];
+  }>(),
+  status: mysqlEnum("status", [
+    "uploading",
+    "analyzing",
+    "in_review",
+    "draft_ready",
+    "archived",
+  ])
+    .default("in_review")
+    .notNull(),
+  inspectorSummary: text("inspectorSummary"),
+  escalationFlag: boolean("escalationFlag").default(false).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type Inspection = typeof inspections.$inferSelect;
+export type InsertInspection = typeof inspections.$inferInsert;
+
+export const inspectionImages = mysqlTable("inspectionImages", {
+  id: int("id").autoincrement().primaryKey(),
+  inspectionId: int("inspectionId").notNull(),
+  slopeId: int("slopeId").notNull(),
+  fileName: varchar("fileName", { length: 200 }).notNull(),
+  storageKey: varchar("storageKey", { length: 255 }),
+  imageUrl: varchar("imageUrl", { length: 500 }).notNull(),
+  sourceType: mysqlEnum("sourceType", ["drone_upload", "open_dataset_sample"])
+    .default("drone_upload")
+    .notNull(),
+  datasetRef: varchar("datasetRef", { length: 160 }),
+  capturedAt: varchar("capturedAt", { length: 48 }),
+  latitude: double("latitude"),
+  longitude: double("longitude"),
+  altitudeM: double("altitudeM"),
+  gimbalPitchDeg: int("gimbalPitchDeg"),
+  gimbalYawDeg: int("gimbalYawDeg"),
+  slopeZone: mysqlEnum("slopeZone", [
+    "crest_channel",
+    "berm_channel",
+    "stepped_channel",
+    "toe_channel",
+    "retaining_wall_weepholes",
+    "catchpit",
+  ])
+    .default("berm_channel")
+    .notNull(),
+  blurScore: double("blurScore").default(92).notNull(),
+  exposureStatus: mysqlEnum("exposureStatus", ["ok", "underexposed", "overexposed"])
+    .default("ok")
+    .notNull(),
+  qualityFlag: mysqlEnum("qualityFlag", [
+    "pass",
+    "warn_blur",
+    "warn_exposure",
+    "warn_occlusion",
+  ])
+    .default("pass")
+    .notNull(),
+  privacyMasked: boolean("privacyMasked").default(true).notNull(),
+  analysisStatus: mysqlEnum("analysisStatus", ["pending", "completed", "failed"])
+    .default("pending")
+    .notNull(),
+  modelVersion: varchar("modelVersion", { length: 120 }),
+  vlmSummary: text("vlmSummary"),
+  vlmLimitations: text("vlmLimitations"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type InspectionImage = typeof inspectionImages.$inferSelect;
+export type InsertInspectionImage = typeof inspectionImages.$inferInsert;
+
+export const findings = mysqlTable("findings", {
+  id: int("id").autoincrement().primaryKey(),
+  inspectionId: int("inspectionId").notNull(),
+  imageId: int("imageId").notNull(),
+  slopeId: int("slopeId").notNull(),
+  findingCode: varchar("findingCode", { length: 64 }).notNull(),
+  aiCategory: mysqlEnum("aiCategory", [
+    "siltation",
+    "vegetation_intrusion",
+    "debris_accumulation",
+    "channel_cracking",
+    "weephole_blockage",
+    "not_observable",
+  ]).notNull(),
+  reviewedCategory: mysqlEnum("reviewedCategory", [
+    "siltation",
+    "vegetation_intrusion",
+    "debris_accumulation",
+    "channel_cracking",
+    "weephole_blockage",
+    "not_observable",
+    "false_positive",
+  ]),
+  confidence: double("confidence").notNull(),
+  bboxJson: json("bboxJson").$type<{ x: number; y: number; w: number; h: number }>().notNull(),
+  slope3dPosJson: json("slope3dPosJson").$type<{
+    xPct: number;
+    yPct: number;
+    zElevationM: number;
+    zoneLabel: string;
+  }>(),
+  drainageElement: mysqlEnum("drainageElement", [
+    "u_channel",
+    "stepped_channel",
+    "catchpit",
+    "weephole",
+    "berm_drain",
+  ]).notNull(),
+  vlmEvidenceDesc: text("vlmEvidenceDesc").notNull(),
+  vlmNotObservableNote: text("vlmNotObservableNote").notNull(),
+  reviewCue: mysqlEnum("reviewCue", [
+    "routine_cleanup",
+    "close_up_recapture",
+    "field_probing_needed",
+    "section_315_escalate",
+    "monitor_next_visit",
+  ]).notNull(),
+  reviewStatus: mysqlEnum("reviewStatus", [
+    "pending",
+    "confirmed",
+    "modified",
+    "rejected_fp",
+    "not_observable",
+  ])
+    .default("pending")
+    .notNull(),
+  escalationRequired: boolean("escalationRequired").default(false).notNull(),
+  reviewerName: varchar("reviewerName", { length: 80 }),
+  reviewerRole: varchar("reviewerRole", { length: 80 }),
+  reviewerNotes: text("reviewerNotes"),
+  accessPathNote: text("accessPathNote"),
+  followupStatus: mysqlEnum("followupStatus", [
+    "open",
+    "scheduled",
+    "cleared",
+    "referred_rge",
+  ])
+    .default("open")
+    .notNull(),
+  modelVersion: varchar("modelVersion", { length: 120 }).notNull(),
+  reviewedAt: timestamp("reviewedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type Finding = typeof findings.$inferSelect;
+export type InsertFinding = typeof findings.$inferInsert;
+
+export const auditLogs = mysqlTable("auditLogs", {
+  id: int("id").autoincrement().primaryKey(),
+  entityType: mysqlEnum("entityType", ["finding", "inspection", "report", "mission"]).notNull(),
+  entityId: int("entityId").notNull(),
+  action: varchar("action", { length: 80 }).notNull(),
+  actorName: varchar("actorName", { length: 80 }).notNull(),
+  actorRole: varchar("actorRole", { length: 80 }).notNull(),
+  modelVersion: varchar("modelVersion", { length: 120 }),
+  beforeJson: json("beforeJson").$type<Record<string, unknown>>(),
+  afterJson: json("afterJson").$type<Record<string, unknown>>(),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type AuditLog = typeof auditLogs.$inferSelect;
+export type InsertAuditLog = typeof auditLogs.$inferInsert;
+
+export const reportExports = mysqlTable("reportExports", {
+  id: int("id").autoincrement().primaryKey(),
+  inspectionId: int("inspectionId").notNull(),
+  slopeId: int("slopeId").notNull(),
+  reportCode: varchar("reportCode", { length: 64 }).notNull(),
+  format: mysqlEnum("format", ["appendix_b_html", "csv", "json"]).notNull(),
+  preparedBy: varchar("preparedBy", { length: 80 }).notNull(),
+  reviewerRole: varchar("reviewerRole", { length: 80 }).notNull(),
+  confirmedFindingsCount: int("confirmedFindingsCount").default(0).notNull(),
+  notObservableCount: int("notObservableCount").default(0).notNull(),
+  escalatedCount: int("escalatedCount").default(0).notNull(),
+  disclaimerAccepted: boolean("disclaimerAccepted").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type ReportExport = typeof reportExports.$inferSelect;
+export type InsertReportExport = typeof reportExports.$inferInsert;

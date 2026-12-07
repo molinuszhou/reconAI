@@ -1,43 +1,55 @@
+import React, { Suspense, lazy } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
-import Home from "./pages/Home";
+import Dashboard from "./pages/Dashboard";
 
-// NOTE: About pages
-// - When the app has many pages, lazy-load them instead of importing each one above:
-//   `const Foo = lazy(() => import("./pages/Foo"))`, and wrap `<Switch>` in `<Suspense>`
-// - A page imported above is fetched on every load, and Preview requests each source file
-//   separately, so the number of requests grows with the number of pages
+const Slopes = lazy(() => import("./pages/Slopes"));
+const Missions = lazy(() => import("./pages/Missions"));
+const Inspections = lazy(() => import("./pages/Inspections"));
+const InspectionDetail = lazy(() => import("./pages/InspectionDetail"));
+const ReviewWorkbench = lazy(() => import("./pages/ReviewWorkbench"));
+const Reports = lazy(() => import("./pages/Reports"));
+const Datasets = lazy(() => import("./pages/Datasets"));
+const Compare = lazy(() => import("./pages/Compare"));
 
-function Router() {
-  // make sure to consider if you need authentication for certain routes
+function PageLoader() {
   return (
-    <Switch>
-      <Route path={"/"} component={Home} />
-      <Route path={"/404"} component={NotFound} />
-      {/* Final fallback route */}
-      <Route component={NotFound} />
-    </Switch>
+    <div className="min-h-screen flex items-center justify-center bg-[#F5F7F9] text-xs text-[#526275] font-mono">
+      Loading Recon AI Console...
+    </div>
   );
 }
 
-// NOTE: About Theme
-// - First choose a default theme according to your design style (dark or light bg), than change color palette in index.css
-//   to keep consistent foreground/background color across components
-// - If you want to make theme switchable, pass `switchable` ThemeProvider and use `useTheme` hook
+function Router() {
+  return (
+    <Suspense fallback={<PageLoader />}>
+      <Switch>
+        <Route path="/" component={Dashboard} />
+        <Route path="/slopes" component={Slopes} />
+        <Route path="/missions" component={Missions} />
+        <Route path="/inspections" component={Inspections} />
+        <Route path="/inspections/:id" component={InspectionDetail} />
+        <Route path="/review" component={ReviewWorkbench} />
+        <Route path="/reports" component={Reports} />
+        <Route path="/datasets" component={Datasets} />
+        <Route path="/compare" component={Compare} />
+        <Route path="/404" component={NotFound} />
+        <Route component={NotFound} />
+      </Switch>
+    </Suspense>
+  );
+}
 
 function App() {
   return (
     <ErrorBoundary>
-      <ThemeProvider
-        defaultTheme="light"
-        // switchable
-      >
+      <ThemeProvider defaultTheme="light">
         <TooltipProvider>
-          <Toaster />
+          <Toaster position="top-right" richColors />
           <Router />
         </TooltipProvider>
       </ThemeProvider>

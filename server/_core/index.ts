@@ -7,19 +7,206 @@ import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
+import * as db from "../db";
+import { generateDjiKmzBuffer } from "../services/djiWpml";
+import { DEFECT_CATEGORIES } from "../../shared/reconai";
 
 async function startServer() {
   const app = express();
   const server = createServer(app);
-  // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
+
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
   app.get("/api/platform/config.js", (_req, res) => {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
   });
+
+  // Direct download: Real DJI Enterprise WPML `.kmz` package (importable in DJI Pilot 2 / FlightHub 2)
+  app.get("/api/missions/:id/kmz", async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        res.status(400).json({ error: "Invalid mission ID" });
+        return;
+      }
+      const mission = await db.getMissionById(id);
+      if (!mission) {
+        res.status(404).json({ error: "Mission not found" });
+        return;
+      }
+      const slope = await db.getSlopeById(mission.slopeId);
+      const buffer = await generateDjiKmzBuffer({
+        missionCode: mission.missionCode,
+        missionName: mission.name,
+        slopeNo: slope?.slopeNo ?? "HK-SLOPE",
+        droneModel: mission.droneModel,
+        payloadModel: mission.payloadModel,
+        flightSpeedMs: mission.flightSpeedMs,
+        gimbalPitchDeg: mission.gimbalPitchDeg,
+        waypoints: mission.waypointsJson,
+      });
+
+      await db.updateMissionStatus(mission.id, "exported");
+      await db.createAuditLog({
+        entityType: "mission",
+        entityId: mission.id,
+        action: "WPML_KMZ_DOWNLOADED",
+        actorName: "飞手 / 航线操作员",
+        actorRole: "外业飞行组",
+        modelVersion: "DJI-WPML-1.0.2",
+        afterJson: { missionCode: mission.missionCode, bytes: buffer.byteLength },
+        notes: `下载标准大疆 KMZ 航线包 (${mission.missionCode}.kmz)`,
+      });
+
+      res.setHeader("Content-Type", "application/vnd.google-earth.kmz");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="${mission.missionCode}.kmz"`
+      );
+      res.send(buffer);
+    } catch (err) {
+      console.error("[KMZ Download] Failed:", err);
+      res.status(500).json({ error: "Failed to generate DJI KMZ package" });
+    }
+  });
+
+  // Direct download: Geoguide 5 Appendix B Draft CSV
+  app.get("/api/reports/:inspectionId/csv", async (req, res) => {
+    try {
+      const inspectionId = Number(req.params.inspectionId);
+      if (!Number.isInteger(inspectionId) || inspectionId <= 0) {
+        res.status(400).json({ error: "Invalid inspection ID" });
+        return;
+      }
+      const inspection = await db.getInspectionById(inspectionId);
+      if (!inspection) {
+        res.status(404).json({ error: "Inspection not found" });
+        return;
+      }
+      const [slope, inspFindings] = await Promise.all([
+        db.getSlopeById(inspection.slopeId),
+        db.listFindings({ inspectionId }),
+      ]);
+
+      const headers = [
+        "Slope_No",
+        "Batch_Code",
+        "Inspection_Date",
+        "Finding_Code",
+        "Drainage_Element",
+        "AI_Category",
+        "Reviewed_Category",
+        "Confidence",
+        "Review_Status",
+        "Escalation_Sec315",
+        "Followup_Status",
+        "VLM_Visible_Evidence",
+        "Not_Observable_Boundary",
+        "Reviewer_Name",
+        "Reviewer_Notes",
+        "Model_Version",
+      ];
+
+      const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const rows = inspFindings.map(f => {
+        const aiLabel = DEFECT_CATEGORIES[f.aiCategory]?.zh ?? f.aiCategory;
+        const revLabel = f.reviewedCategory
+          ? f.reviewedCategory === "false_positive"
+            ? "误报 (False Positive)"
+            : DEFECT_CATEGORIES[f.reviewedCategory]?.zh ?? f.reviewedCategory
+          : "待复核";
+        return [
+          slope?.slopeNo ?? "",
+          inspection.batchCode,
+          inspection.inspectionDate,
+          f.findingCode,
+          f.drainageElement,
+          aiLabel,
+          revLabel,
+          f.confidence,
+          f.reviewStatus,
+          f.escalationRequired ? "YES_FLAGGED_FOR_HUMAN_REVIEW" : "NO",
+          f.followupStatus,
+          f.vlmEvidenceDesc,
+          f.vlmNotObservableNote,
+          f.reviewerName ?? "",
+          f.reviewerNotes ?? "",
+          f.modelVersion,
+        ]
+          .map(esc)
+          .join(",");
+      });
+
+      const disclaimerRows = [
+        esc(
+          "【Geoguide 5 合规边界声明 / COMPLIANCE DISCLAIMER】本 CSV 文件仅为 Recon AI MVP v1.5 辅助生成的日常维护视觉巡检草案明细（参考香港土力工程处 Geoguide 5 第4版 附录 B 字段结构），不构成工程定级或边坡稳定性结论，亦不替代合资格人员或香港注册专业工程师（岩土）（RGE）之现场维护巡检及法定签核。"
+        ),
+        "",
+      ];
+      const csv = "\uFEFF" + [...disclaimerRows, headers.join(","), ...rows].join("\n");
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="Geoguide5_AppendixB_${inspection.batchCode}.csv"`
+      );
+      res.send(csv);
+    } catch (err) {
+      console.error("[CSV Export] Failed:", err);
+      res.status(500).json({ error: "Failed to export CSV" });
+    }
+  });
+
+  // Direct download: Geoguide 5 Appendix B JSON Archive
+  app.get("/api/reports/:inspectionId/json", async (req, res) => {
+    try {
+      const inspectionId = Number(req.params.inspectionId);
+      if (!Number.isInteger(inspectionId) || inspectionId <= 0) {
+        res.status(400).json({ error: "Invalid inspection ID" });
+        return;
+      }
+      const inspection = await db.getInspectionById(inspectionId);
+      if (!inspection) {
+        res.status(404).json({ error: "Inspection not found" });
+        return;
+      }
+      const [slope, images, inspFindings, audits] = await Promise.all([
+        db.getSlopeById(inspection.slopeId),
+        db.listImagesByInspection(inspectionId),
+        db.listFindings({ inspectionId }),
+        db.listAuditLogs(500),
+      ]);
+
+      const payload = {
+        schemaVersion: "reconai.geoguide5.appendix_b.draft.v1.5",
+        exportedAt: new Date().toISOString(),
+        complianceDisclaimer:
+          "Draft preliminary visual-inspection record aligned with Geoguide 5 Appendix B fields. Does not replace Routine Maintenance Inspection sign-off or Engineer Inspection for Maintenance by a Hong Kong RGE.",
+        slope,
+        inspection,
+        images,
+        findings: inspFindings,
+        auditTrail: audits.filter(
+          a =>
+            (a.entityType === "inspection" && a.entityId === inspectionId) ||
+            (a.entityType === "report" && a.entityId === inspectionId) ||
+            (a.entityType === "finding" && inspFindings.some(f => f.id === a.entityId))
+        ),
+      };
+
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="Geoguide5_AppendixB_${inspection.batchCode}.json"`
+      );
+      res.send(JSON.stringify(payload, null, 2));
+    } catch (err) {
+      console.error("[JSON Export] Failed:", err);
+      res.status(500).json({ error: "Failed to export JSON archive" });
+    }
+  });
+
   registerOAuthRoutes(app);
-  // tRPC API
   app.use(
     "/api/trpc",
     createExpressMiddleware({
@@ -27,7 +214,7 @@ async function startServer() {
       createContext,
     })
   );
-  // development mode uses Vite, production mode uses static files
+
   if (process.env.NODE_ENV === "development") {
     await setupVite(app, server);
   } else {
@@ -36,8 +223,14 @@ async function startServer() {
 
   const port = Number(process.env.PORT || "3000");
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid PORT");
-  server.on("error", error => { console.error("Server failed:", error.message); process.exit(1); });
+  server.on("error", error => {
+    console.error("Server failed:", error.message);
+    process.exit(1);
+  });
   server.listen(port, "0.0.0.0", () => console.log(`Server listening on port ${port}`));
 }
 
-startServer().catch(error => { console.error(error); process.exit(1); });
+startServer().catch(error => {
+  console.error(error);
+  process.exit(1);
+});

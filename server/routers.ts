@@ -1,28 +1,1070 @@
+import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
+import * as db from "./db";
+import { ensureSeedData } from "./seed";
+import { buildDjiWpmlXml, computeSlopeMissionPlan } from "./services/djiWpml";
+import { runTwoStageVisualAnalysis } from "./services/visionAnalyzer";
+import { storagePutPublic } from "./storage";
+import {
+  CURATED_SAMPLE_IMAGES,
+  DEFECT_CATEGORIES,
+  DJI_ENTERPRISE_DRONES,
+  FOUR_DELIVERY_FORMATS,
+  GEOGUIDE5_FREQUENCIES,
+  PUBLIC_DATASETS_CATALOG,
+} from "../shared/reconai";
+
+// Ensure initial demo data exists transparently on first dashboard hit
+let seedPromise: Promise<unknown> | null = null;
+async function autoSeedOnce() {
+  if (!seedPromise) {
+    seedPromise = ensureSeedData().catch(err => {
+      console.warn("[AutoSeed] Warning:", err);
+      seedPromise = null;
+    });
+  }
+  await seedPromise;
+}
 
 export const appRouter = router({
-    // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
   system: systemRouter,
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
-      return {
-        success: true,
-      } as const;
+      return { success: true } as const;
     }),
   }),
 
-  // TODO: add feature routers here, e.g.
-  // todo: router({
-  //   list: protectedProcedure.query(({ ctx }) =>
-  //     db.getUserTodos(ctx.user.id)
-  //   ),
-  // }),
+  // 1. Dashboard & Portfolio Overview
+  dashboard: router({
+    summary: publicProcedure.query(async () => {
+      await autoSeedOnce();
+      const [allSlopes, allMissions, allInspections, allFindings, recentAudits, allExports] =
+        await Promise.all([
+          db.listSlopes(),
+          db.listMissions(),
+          db.listInspections(),
+          db.listFindings(),
+          db.listAuditLogs(12),
+          db.listReportExports(),
+        ]);
+
+      const categoryCounts: Record<string, number> = {
+        siltation: 0,
+        vegetation_intrusion: 0,
+        debris_accumulation: 0,
+        channel_cracking: 0,
+        weephole_blockage: 0,
+        not_observable: 0,
+      };
+      let pendingReviews = 0;
+      let escalatedCount = 0;
+      let confirmedCount = 0;
+
+      for (const f of allFindings) {
+        if (f.reviewStatus !== "rejected_fp" && f.reviewedCategory !== "false_positive") {
+          const effCat = f.reviewedCategory || f.aiCategory;
+          if (effCat in categoryCounts) categoryCounts[effCat]++;
+        }
+        if (f.reviewStatus === "pending") pendingReviews++;
+        if (f.reviewStatus === "confirmed" || f.reviewStatus === "modified") confirmedCount++;
+        if (f.escalationRequired) escalatedCount++;
+      }
+
+      const ownershipCounts = {
+        government: allSlopes.filter(s => s.ownership === "government").length,
+        private: allSlopes.filter(s => s.ownership === "private").length,
+        mixed: allSlopes.filter(s => s.ownership === "mixed").length,
+      };
+
+      return {
+        kpis: {
+          totalSlopes: allSlopes.length,
+          totalMissions: allMissions.length,
+          totalInspections: allInspections.length,
+          totalFindings: allFindings.length,
+          pendingReviews,
+          confirmedCount,
+          escalatedCount,
+          exportedReports: allExports.length,
+        },
+        ownershipCounts,
+        categoryCounts,
+        slopes: allSlopes,
+        recentInspections: allInspections.slice(0, 6),
+        recentAudits,
+        deliveryFormats: FOUR_DELIVERY_FORMATS,
+      };
+    }),
+  }),
+
+  // 2. Hong Kong Slope Asset Register
+  slopes: router({
+    list: publicProcedure.query(async () => {
+      await autoSeedOnce();
+      return db.listSlopes();
+    }),
+    get: publicProcedure.input(z.object({ id: z.number() })).query(async ({ input }) => {
+      const slope = await db.getSlopeById(input.id);
+      if (!slope) return null;
+      const [slopeMissions, slopeInspections, slopeFindings] = await Promise.all([
+        db.listMissions(input.id),
+        db.listInspections(input.id),
+        db.listFindings({ slopeId: input.id }),
+      ]);
+      return { slope, missions: slopeMissions, inspections: slopeInspections, findings: slopeFindings };
+    }),
+    create: publicProcedure
+      .input(
+        z.object({
+          slopeNo: z.string().min(3).max(48),
+          name: z.string().min(2).max(200),
+          district: z.string().min(2).max(80),
+          locationDesc: z.string().min(2),
+          ownership: z.enum(["government", "private", "mixed"]),
+          responsibleParty: z.string().min(2).max(160),
+          featureType: z.enum(["cut_slope", "fill_slope", "retaining_wall", "disturbed_terrain"]),
+          consequenceCategory: z.enum(["cat1", "cat2", "cat3"]),
+          slopeHeightM: z.number().min(2).max(200),
+          slopeAngleDeg: z.number().min(10).max(90),
+          slopeAreaSqm: z.number().min(20).max(50000),
+          latitude: z.number().min(22.1).max(22.6),
+          longitude: z.number().min(113.8).max(114.5),
+          csdiModelAvailable: z.boolean().default(true),
+          cadAirspaceZone: z.enum(["standard_a1_a2", "advanced_ac002", "restricted_rfz"]),
+          maintenanceManualRef: z.string().optional(),
+          accessPathNotes: z.string().optional(),
+          drainageInventory: z
+            .object({
+              uChannels: z.number().int().min(0),
+              steppedChannels: z.number().int().min(0),
+              catchpits: z.number().int().min(0),
+              weepholes: z.number().int().min(0),
+            })
+            .optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const freq = GEOGUIDE5_FREQUENCIES[input.consequenceCategory];
+        const today = new Date();
+        const nextRoutine = new Date(today);
+        nextRoutine.setMonth(nextRoutine.getMonth() + freq.routineIntervalMonths);
+        const nextEng = new Date(today);
+        nextEng.setFullYear(nextEng.getFullYear() + freq.engineerIntervalYears);
+
+        return db.createSlope({
+          ...input,
+          lastRoutineDate: today.toISOString().slice(0, 10),
+          nextRoutineDue: nextRoutine.toISOString().slice(0, 10),
+          nextEngineerDue: nextEng.toISOString().slice(0, 10),
+          drainageInventory: input.drainageInventory ?? {
+            uChannels: 2,
+            steppedChannels: 1,
+            catchpits: 2,
+            weepholes: 20,
+          },
+        });
+      }),
+  }),
+
+  // 3. DJI Enterprise Mission Planning & WPML/KMZ Generation
+  missions: router({
+    catalog: publicProcedure.query(() => ({
+      drones: DJI_ENTERPRISE_DRONES,
+      deliveryFormats: FOUR_DELIVERY_FORMATS,
+    })),
+    list: publicProcedure
+      .input(z.object({ slopeId: z.number().optional() }).optional())
+      .query(async ({ input }) => {
+        await autoSeedOnce();
+        const [allMissions, allSlopes] = await Promise.all([
+          db.listMissions(input?.slopeId),
+          db.listSlopes(),
+        ]);
+        const slopeMap = new Map(allSlopes.map(s => [s.id, s]));
+        return allMissions.map(m => ({
+          ...m,
+          slope: slopeMap.get(m.slopeId) ?? null,
+        }));
+      }),
+    simulate: publicProcedure
+      .input(
+        z.object({
+          slopeId: z.number(),
+          templateType: z.enum(["full_face", "drainage_focused", "targeted_reinspection"]),
+          droneModel: z.string(),
+          payloadModel: z.string(),
+          standoffDistM: z.number().min(5).max(80),
+          flightSpeedMs: z.number().min(1).max(12),
+          frontOverlapPct: z.number().min(50).max(95),
+          sideOverlapPct: z.number().min(50).max(90),
+          gimbalPitchDeg: z.number().min(-90).max(0),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const slope = await db.getSlopeById(input.slopeId);
+        if (!slope) throw new Error("Slope not found");
+        return computeSlopeMissionPlan({
+          slopeNo: slope.slopeNo,
+          slopeName: slope.name,
+          latitude: slope.latitude,
+          longitude: slope.longitude,
+          slopeHeightM: slope.slopeHeightM,
+          slopeAngleDeg: slope.slopeAngleDeg,
+          cadAirspaceZone: slope.cadAirspaceZone,
+          ...input,
+        });
+      }),
+    create: publicProcedure
+      .input(
+        z.object({
+          slopeId: z.number(),
+          name: z.string().min(2).max(200),
+          templateType: z.enum(["full_face", "drainage_focused", "targeted_reinspection"]),
+          droneModel: z.string(),
+          payloadModel: z.string(),
+          standoffDistM: z.number().min(5).max(80),
+          flightSpeedMs: z.number().min(1).max(12),
+          frontOverlapPct: z.number().min(50).max(95),
+          sideOverlapPct: z.number().min(50).max(90),
+          gimbalPitchDeg: z.number().min(-90).max(0),
+          cadPermissionRef: z.string().optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const slope = await db.getSlopeById(input.slopeId);
+        if (!slope) throw new Error("Slope not found");
+
+        const droneProfile =
+          DJI_ENTERPRISE_DRONES.find(d => d.id === input.droneModel) ?? DJI_ENTERPRISE_DRONES[1];
+        const computed = computeSlopeMissionPlan({
+          slopeNo: slope.slopeNo,
+          slopeName: slope.name,
+          latitude: slope.latitude,
+          longitude: slope.longitude,
+          slopeHeightM: slope.slopeHeightM,
+          slopeAngleDeg: slope.slopeAngleDeg,
+          cadAirspaceZone: slope.cadAirspaceZone,
+          templateType: input.templateType,
+          droneModel: input.droneModel,
+          payloadModel: input.payloadModel,
+          standoffDistM: input.standoffDistM,
+          flightSpeedMs: input.flightSpeedMs,
+          frontOverlapPct: input.frontOverlapPct,
+          sideOverlapPct: input.sideOverlapPct,
+          gimbalPitchDeg: input.gimbalPitchDeg,
+        });
+
+        const code = `WPML-${slope.slopeNo.replace(/[^A-Za-z0-9]/g, "")}-${Date.now().toString().slice(-4)}`;
+        const created = await db.createMission({
+          slopeId: slope.id,
+          missionCode: code,
+          name: input.name,
+          templateType: input.templateType,
+          deliveryFormat: droneProfile.deliveryFormat,
+          droneModel: input.droneModel,
+          payloadModel: input.payloadModel,
+          standoffDistM: input.standoffDistM,
+          flightSpeedMs: input.flightSpeedMs,
+          frontOverlapPct: input.frontOverlapPct,
+          sideOverlapPct: input.sideOverlapPct,
+          gimbalPitchDeg: input.gimbalPitchDeg,
+          gsdCmPx: computed.gsdCmPx,
+          estimatedDurationMin: computed.estimatedDurationMin,
+          waypointCount: computed.waypointCount,
+          clearanceChecked: computed.clearanceChecked,
+          cadPermissionRef: input.cadPermissionRef || "待填报 CAD 飞行审批编号",
+          cadComplianceStatus: computed.cadComplianceStatus,
+          waypointsJson: computed.waypoints,
+          status: "simulated",
+        });
+
+        if (created) {
+          await db.createAuditLog({
+            entityType: "mission",
+            entityId: created.id,
+            action: "MISSION_PLANNED",
+            actorName: "系统巡检员",
+            actorRole: "航线规划工程师",
+            modelVersion: "DJI-WPML-1.0.2",
+            afterJson: { missionCode: code, droneModel: input.droneModel, waypoints: computed.waypointCount },
+            notes: `为斜坡 ${slope.slopeNo} 生成大疆 ${droneProfile.name} 自适应航线`,
+          });
+        }
+        return created;
+      }),
+    previewWpml: publicProcedure.input(z.object({ id: z.number() })).query(async ({ input }) => {
+      const mission = await db.getMissionById(input.id);
+      if (!mission) throw new Error("Mission not found");
+      const slope = await db.getSlopeById(mission.slopeId);
+      const xml = buildDjiWpmlXml({
+        missionCode: mission.missionCode,
+        missionName: mission.name,
+        slopeNo: slope?.slopeNo ?? "HK-SLOPE",
+        droneModel: mission.droneModel,
+        payloadModel: mission.payloadModel,
+        flightSpeedMs: mission.flightSpeedMs,
+        gimbalPitchDeg: mission.gimbalPitchDeg,
+        waypoints: mission.waypointsJson,
+      });
+      return { mission, slope, ...xml };
+    }),
+  }),
+
+  // 4. Inspections, Image Ingestion & Live Two-Stage AI Vision Analysis
+  inspections: router({
+    list: publicProcedure
+      .input(z.object({ slopeId: z.number().optional() }).optional())
+      .query(async ({ input }) => {
+        await autoSeedOnce();
+        const [allInspections, allSlopes, allFindings] = await Promise.all([
+          db.listInspections(input?.slopeId),
+          db.listSlopes(),
+          db.listFindings(),
+        ]);
+        const slopeMap = new Map(allSlopes.map(s => [s.id, s]));
+        return allInspections.map(insp => {
+          const inspFindings = allFindings.filter(f => f.inspectionId === insp.id);
+          return {
+            ...insp,
+            slope: slopeMap.get(insp.slopeId) ?? null,
+            findingsCount: inspFindings.length,
+            pendingCount: inspFindings.filter(f => f.reviewStatus === "pending").length,
+            escalatedCount: inspFindings.filter(f => f.escalationRequired).length,
+          };
+        });
+      }),
+    getDetail: publicProcedure.input(z.object({ id: z.number() })).query(async ({ input }) => {
+      await autoSeedOnce();
+      const inspection = await db.getInspectionById(input.id);
+      if (!inspection) return null;
+      const [slope, images, inspFindings, mission] = await Promise.all([
+        db.getSlopeById(inspection.slopeId),
+        db.listImagesByInspection(inspection.id),
+        db.listFindings({ inspectionId: inspection.id }),
+        inspection.missionId ? db.getMissionById(inspection.missionId) : Promise.resolve(null),
+      ]);
+      return { inspection, slope, mission, images, findings: inspFindings };
+    }),
+    create: publicProcedure
+      .input(
+        z.object({
+          slopeId: z.number(),
+          missionId: z.number().optional(),
+          title: z.string().min(2).max(200),
+          inspectionType: z.enum(["routine_visual", "post_rainstorm", "targeted_followup"]),
+          inspectionDate: z.string().min(8),
+          weatherCondition: z.string().min(2),
+          pilotName: z.string().min(2),
+          droneUsed: z.string().min(2),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const slope = await db.getSlopeById(input.slopeId);
+        if (!slope) throw new Error("Slope not found");
+        const batchCode = `INS-${input.inspectionDate.replace(/-/g, "")}-${slope.slopeNo.split("/")[1] || "HK"}-${Date.now().toString().slice(-3)}`;
+        return db.createInspection({
+          ...input,
+          batchCode,
+          coverageScorePct: 90,
+          qualitySummary: {
+            totalImages: 0,
+            blurFlagged: 0,
+            exposureFlagged: 0,
+            privacyMasked: 0,
+            coverageGaps: [],
+          },
+          status: "uploading",
+          escalationFlag: false,
+        });
+      }),
+    uploadImage: publicProcedure
+      .input(
+        z.object({
+          inspectionId: z.number(),
+          fileName: z.string().min(1),
+          mimeType: z.string().default("image/jpeg"),
+          base64Data: z.string().min(20),
+          slopeZone: z.enum([
+            "crest_channel",
+            "berm_channel",
+            "stepped_channel",
+            "toe_channel",
+            "retaining_wall_weepholes",
+            "catchpit",
+          ]),
+          altitudeM: z.number().default(14),
+          gimbalPitchDeg: z.number().default(-55),
+          autoAnalyze: z.boolean().default(true),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const inspection = await db.getInspectionById(input.inspectionId);
+        if (!inspection) throw new Error("Inspection not found");
+        const slope = await db.getSlopeById(inspection.slopeId);
+
+        const cleanBase64 = input.base64Data.replace(/^data:[^;]+;base64,/, "");
+        const buf = Buffer.from(cleanBase64, "base64");
+        if (buf.byteLength > 15 * 1024 * 1024) {
+          throw new Error("Image exceeds 15MB limit");
+        }
+        const safeName = input.fileName.replace(/[^A-Za-z0-9._-]/g, "_");
+        const uploaded = await storagePutPublic(`inspections/${safeName}`, buf, input.mimeType);
+
+        const image = await db.createInspectionImage({
+          inspectionId: inspection.id,
+          slopeId: inspection.slopeId,
+          fileName: input.fileName,
+          storageKey: uploaded.key,
+          imageUrl: uploaded.url,
+          sourceType: "drone_upload",
+          capturedAt: new Date().toISOString().slice(0, 19).replace("T", " "),
+          latitude: slope?.latitude ?? 22.28,
+          longitude: slope?.longitude ?? 114.15,
+          altitudeM: input.altitudeM,
+          gimbalPitchDeg: input.gimbalPitchDeg,
+          gimbalYawDeg: 0,
+          slopeZone: input.slopeZone,
+          blurScore: 93,
+          exposureStatus: "ok",
+          qualityFlag: "pass",
+          privacyMasked: false,
+          analysisStatus: "pending",
+        });
+
+        if (image && input.autoAnalyze) {
+          const analysis = await runTwoStageVisualAnalysis({
+            imageUrl: image.imageUrl,
+            storageKey: image.storageKey,
+            fileName: image.fileName,
+            slopeNo: slope?.slopeNo ?? "HK-SLOPE",
+            slopeZone: image.slopeZone,
+            altitudeM: image.altitudeM,
+          });
+          await persistImageAnalysisResult(image.id, inspection.id, inspection.slopeId, analysis);
+        }
+
+        await refreshInspectionQualitySummary(inspection.id);
+        return db.getImageById(image!.id);
+      }),
+    importSampleImage: publicProcedure
+      .input(
+        z.object({
+          inspectionId: z.number(),
+          sampleId: z.string(),
+          autoAnalyze: z.boolean().default(true),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const inspection = await db.getInspectionById(input.inspectionId);
+        if (!inspection) throw new Error("Inspection not found");
+        const slope = await db.getSlopeById(inspection.slopeId);
+        const sample = CURATED_SAMPLE_IMAGES.find(s => s.id === input.sampleId);
+        if (!sample) throw new Error("Sample image not found");
+
+        const storageKey = sample.imageUrl.replace(/^\/manus-storage\//, "");
+        const image = await db.createInspectionImage({
+          inspectionId: inspection.id,
+          slopeId: inspection.slopeId,
+          fileName: sample.fileName,
+          storageKey,
+          imageUrl: sample.imageUrl,
+          sourceType: "open_dataset_sample",
+          datasetRef: sample.sourceLabel,
+          capturedAt: new Date().toISOString().slice(0, 19).replace("T", " "),
+          latitude: slope?.latitude ?? 22.28,
+          longitude: slope?.longitude ?? 114.15,
+          altitudeM: sample.altitudeM,
+          gimbalPitchDeg: sample.gimbalPitchDeg,
+          gimbalYawDeg: 15,
+          slopeZone: sample.slopeZone,
+          blurScore: 94.0,
+          exposureStatus: "ok",
+          qualityFlag: "pass",
+          privacyMasked: true,
+          analysisStatus: "pending",
+        });
+
+        let analysisResult = null;
+        if (image && input.autoAnalyze) {
+          analysisResult = await runTwoStageVisualAnalysis({
+            imageUrl: image.imageUrl,
+            storageKey: image.storageKey,
+            fileName: image.fileName,
+            slopeNo: slope?.slopeNo ?? "HK-SLOPE",
+            slopeZone: image.slopeZone,
+            altitudeM: image.altitudeM,
+          });
+          await persistImageAnalysisResult(image.id, inspection.id, inspection.slopeId, analysisResult);
+        }
+
+        await refreshInspectionQualitySummary(inspection.id);
+        return { image: await db.getImageById(image!.id), analysisResult };
+      }),
+    analyzeImage: publicProcedure
+      .input(z.object({ imageId: z.number() }))
+      .mutation(async ({ input }) => {
+        const image = await db.getImageById(input.imageId);
+        if (!image) throw new Error("Image not found");
+        const slope = await db.getSlopeById(image.slopeId);
+
+        const analysis = await runTwoStageVisualAnalysis({
+          imageUrl: image.imageUrl,
+          storageKey: image.storageKey,
+          fileName: image.fileName,
+          slopeNo: slope?.slopeNo ?? "HK-SLOPE",
+          slopeZone: image.slopeZone,
+          altitudeM: image.altitudeM,
+        });
+
+        const priorFindings = await db.listFindings({ inspectionId: image.inspectionId });
+        const priorForImg = priorFindings.filter(f => f.imageId === image.id);
+        if (priorForImg.length > 0) {
+          await db.createAuditLog({
+            entityType: "inspection",
+            entityId: image.inspectionId,
+            action: "AI_REANALYSIS_SUPERSEDED",
+            actorName: "系统分析引擎",
+            actorRole: "两阶段视觉流水线",
+            modelVersion: analysis.modelVersion,
+            beforeJson: {
+              imageId: image.id,
+              priorFindings: priorForImg.map(f => ({
+                code: f.findingCode,
+                aiCategory: f.aiCategory,
+                reviewedCategory: f.reviewedCategory,
+                reviewStatus: f.reviewStatus,
+              })),
+            },
+            afterJson: {
+              imageId: image.id,
+              newCategories: analysis.findings.map(f => f.aiCategory),
+            },
+            notes: `重新运行影像 ${image.fileName} 的两阶段 AI 推理，已留存历史快照`,
+          });
+        }
+        await db.deleteFindingsByImage(image.id);
+        const createdFindings = await persistImageAnalysisResult(
+          image.id,
+          image.inspectionId,
+          image.slopeId,
+          analysis
+        );
+        await refreshInspectionQualitySummary(image.inspectionId);
+
+        return {
+          image: await db.getImageById(image.id),
+          analysis,
+          findings: createdFindings,
+        };
+      }),
+  }),
+
+  // 5. Human-in-the-Loop Review & Audit Trail
+  review: router({
+    queue: publicProcedure
+      .input(
+        z
+          .object({
+            status: z.string().optional(),
+            slopeId: z.number().optional(),
+            inspectionId: z.number().optional(),
+          })
+          .optional()
+      )
+      .query(async ({ input }) => {
+        await autoSeedOnce();
+        const [allFindings, allSlopes, allInspections, audits] = await Promise.all([
+          db.listFindings({
+            slopeId: input?.slopeId,
+            inspectionId: input?.inspectionId,
+            reviewStatus: input?.status,
+          }),
+          db.listSlopes(),
+          db.listInspections(),
+          db.listAuditLogs(40),
+        ]);
+
+        const slopeMap = new Map(allSlopes.map(s => [s.id, s]));
+        const inspMap = new Map(allInspections.map(i => [i.id, i]));
+        const imageIds = Array.from(new Set(allFindings.map(f => f.imageId)));
+        const imageMap = new Map<number, Awaited<ReturnType<typeof db.getImageById>>>();
+        await Promise.all(
+          imageIds.map(async id => {
+            imageMap.set(id, await db.getImageById(id));
+          })
+        );
+
+        return {
+          items: allFindings.map(f => ({
+            ...f,
+            slope: slopeMap.get(f.slopeId) ?? null,
+            inspection: inspMap.get(f.inspectionId) ?? null,
+            image: imageMap.get(f.imageId) ?? null,
+          })),
+          auditLogs: audits,
+        };
+      }),
+    submitDecision: publicProcedure
+      .input(
+        z.object({
+          findingId: z.number(),
+          reviewStatus: z.enum(["confirmed", "modified", "rejected_fp", "not_observable"]),
+          reviewedCategory: z.enum([
+            "siltation",
+            "vegetation_intrusion",
+            "debris_accumulation",
+            "channel_cracking",
+            "weephole_blockage",
+            "not_observable",
+            "false_positive",
+          ]),
+          escalationRequired: z.boolean(),
+          followupStatus: z.enum(["open", "scheduled", "cleared", "referred_rge"]),
+          reviewerName: z.string().min(1),
+          reviewerRole: z.string().min(1),
+          reviewerNotes: z.string().optional(),
+          accessPathNote: z.string().optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const before = await db.getFindingById(input.findingId);
+        if (!before) throw new Error("Finding not found");
+
+        const updated = await db.updateFinding(input.findingId, {
+          reviewStatus: input.reviewStatus,
+          reviewedCategory: input.reviewedCategory,
+          escalationRequired: input.escalationRequired,
+          followupStatus: input.followupStatus,
+          reviewerName: input.reviewerName,
+          reviewerRole: input.reviewerRole,
+          reviewerNotes: input.reviewerNotes ?? before.reviewerNotes,
+          accessPathNote: input.accessPathNote ?? before.accessPathNote,
+          reviewedAt: new Date(),
+        });
+
+        await db.createAuditLog({
+          entityType: "finding",
+          entityId: input.findingId,
+          action:
+            input.escalationRequired && !before.escalationRequired
+              ? "SECTION_315_ESCALATION_FLAGGED"
+              : `REVIEW_${input.reviewStatus.toUpperCase()}`,
+          actorName: input.reviewerName,
+          actorRole: input.reviewerRole,
+          modelVersion: before.modelVersion,
+          beforeJson: {
+            reviewStatus: before.reviewStatus,
+            aiCategory: before.aiCategory,
+            reviewedCategory: before.reviewedCategory,
+            escalationRequired: before.escalationRequired,
+          },
+          afterJson: {
+            reviewStatus: input.reviewStatus,
+            reviewedCategory: input.reviewedCategory,
+            escalationRequired: input.escalationRequired,
+            followupStatus: input.followupStatus,
+          },
+          notes: input.reviewerNotes || "人工复核已记录",
+        });
+
+        // Update inspection escalation/draft readiness
+        const siblingFindings = await db.listFindings({ inspectionId: before.inspectionId });
+        const hasPending = siblingFindings.some(f => f.reviewStatus === "pending");
+        const hasEscalation = siblingFindings.some(f => f.escalationRequired);
+        await db.updateInspection(before.inspectionId, {
+          escalationFlag: hasEscalation,
+          status: hasPending ? "in_review" : "draft_ready",
+        });
+
+        return updated;
+      }),
+  }),
+
+  // 6. Geoguide 5 Appendix B Draft Report Compiler
+  reports: router({
+    getDraft: publicProcedure.input(z.object({ inspectionId: z.number() })).query(async ({ input }) => {
+      await autoSeedOnce();
+      const inspection = await db.getInspectionById(input.inspectionId);
+      if (!inspection) return null;
+      const [slope, images, inspFindings, exportsHistory, mission] = await Promise.all([
+        db.getSlopeById(inspection.slopeId),
+        db.listImagesByInspection(inspection.id),
+        db.listFindings({ inspectionId: inspection.id }),
+        db.listReportExports(inspection.id),
+        inspection.missionId ? db.getMissionById(inspection.missionId) : Promise.resolve(null),
+      ]);
+
+      const imageMap = new Map(images.map(img => [img.id, img]));
+      const activeFindings = inspFindings.filter(f => f.reviewStatus !== "rejected_fp");
+
+      // Map findings to Geoguide 5 Appendix B Drainage Inspection Checklist Rows
+      const checklistElements = [
+        {
+          code: "B-1",
+          element: "u_channel",
+          zhName: "表面 U 型排水渠 (Surface U-Channels)",
+          geoguideRef: "Table 3.2 (Drainage channels)",
+        },
+        {
+          code: "B-2",
+          element: "stepped_channel",
+          zhName: "阶梯式急流排水渠 (Stepped Channels)",
+          geoguideRef: "Table 3.2 (Stepped channels)",
+        },
+        {
+          code: "B-3",
+          element: "berm_drain",
+          zhName: "坡顶及马道截水沟 (Crest / Berm Channels)",
+          geoguideRef: "Table 3.2 (Crest & berm drains)",
+        },
+        {
+          code: "B-4",
+          element: "catchpit",
+          zhName: "集水井与沉砂井 (Catchpits & Sand Traps)",
+          geoguideRef: "Table 3.2 (Catchpits — internal condition Not Observable)",
+        },
+        {
+          code: "B-5",
+          element: "weephole",
+          zhName: "挡土墙排水孔口 (Weepholes & Outlet Drainpipes)",
+          geoguideRef: "Section 3.1.1 (p.25 — external mouth only; buried pipe Not Observable)",
+        },
+      ].map(row => {
+        const matched = activeFindings.filter(f => f.drainageElement === row.element);
+        const escalated = matched.some(f => f.escalationRequired);
+        const hasNotObs = matched.some(
+          f => (f.reviewedCategory || f.aiCategory) === "not_observable"
+        );
+        const visibleDefects = matched.filter(
+          f => (f.reviewedCategory || f.aiCategory) !== "not_observable"
+        );
+
+        let statusText = "未在可见影像中检出五类排水异常（仍须人工确认暗部工况）";
+        if (visibleDefects.length > 0) {
+          const labels = Array.from(
+            new Set(
+              visibleDefects.map(d => {
+                const key = (d.reviewedCategory || d.aiCategory) as keyof typeof DEFECT_CATEGORIES;
+                return DEFECT_CATEGORIES[key]?.zh ?? key;
+              })
+            )
+          );
+          statusText = `观察到 ${visibleDefects.length} 项可见异常：${labels.join("、")}`;
+        } else if (hasNotObs) {
+          statusText = "Not Observable — 存在遮挡或视角受限，须现场核查";
+        }
+
+        return {
+          ...row,
+          matchedCount: matched.length,
+          escalated,
+          hasNotObs,
+          statusText,
+          boundaryNote:
+            row.element === "weephole"
+              ? "仅筛查孔口外部可见堵塞；埋地排水管内部是否畅通属 Not Observable，须人工探通。"
+              : row.element === "catchpit"
+                ? "仅筛查格栅表层堆积；井内淤泥深度与暗管过流能力属 Not Observable，须揭盖核验。"
+                : "仅筛查五类外部可见特征；接缝填料、隐蔽渗漏及结构位移属 Not Observable。",
+        };
+      });
+
+      return {
+        inspection,
+        slope,
+        mission,
+        images,
+        findings: inspFindings.map(f => ({
+          ...f,
+          image: imageMap.get(f.imageId) ?? null,
+        })),
+        checklistElements,
+        exportsHistory,
+        disclaimer:
+          "【Geoguide 5 合规边界声明】本文件为 Recon AI MVP v1.5 辅助生成的日常维护视觉巡检记录草案（参考香港土力工程处 Geoguide 5 第4版 附录 B 字段结构）。所有 AI 标注及受限 VLM 描述均仅反映外部可见影像证据，不自动评定 Geoguide 5 维护状况等级，不推断暗管通畅度、水力过流能力或边坡稳定性，亦不替代合资格人员现场复核或香港注册专业工程师（岩土）（RGE）之工程师维护巡检及法定签核。",
+      };
+    }),
+    recordExport: publicProcedure
+      .input(
+        z.object({
+          inspectionId: z.number(),
+          format: z.enum(["appendix_b_html", "csv", "json"]),
+          preparedBy: z.string().min(1),
+          reviewerRole: z.string().min(1),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const inspection = await db.getInspectionById(input.inspectionId);
+        if (!inspection) throw new Error("Inspection not found");
+        const slope = await db.getSlopeById(inspection.slopeId);
+        const inspFindings = await db.listFindings({ inspectionId: inspection.id });
+
+        const reportCode = `G5-APPB-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${slope?.slopeNo.split("/")[1] || inspection.id}`;
+        const confirmedFindingsCount = inspFindings.filter(
+          f => f.reviewStatus === "confirmed" || f.reviewStatus === "modified"
+        ).length;
+        const notObservableCount = inspFindings.filter(
+          f => f.reviewedCategory === "not_observable" || f.aiCategory === "not_observable"
+        ).length;
+        const escalatedCount = inspFindings.filter(f => f.escalationRequired).length;
+
+        const id = await db.createReportExport({
+          inspectionId: inspection.id,
+          slopeId: inspection.slopeId,
+          reportCode,
+          format: input.format,
+          preparedBy: input.preparedBy,
+          reviewerRole: input.reviewerRole,
+          confirmedFindingsCount,
+          notObservableCount,
+          escalatedCount,
+          disclaimerAccepted: true,
+        });
+
+        await db.createAuditLog({
+          entityType: "report",
+          entityId: inspection.id,
+          action: `APPENDIX_B_EXPORT_${input.format.toUpperCase()}`,
+          actorName: input.preparedBy,
+          actorRole: input.reviewerRole,
+          afterJson: { reportCode, format: input.format, confirmedFindingsCount, escalatedCount },
+          notes: `导出斜坡 ${slope?.slopeNo ?? ""} 的 Geoguide 5 附录 B 草案`,
+        });
+
+        return { id, reportCode };
+      }),
+  }),
+
+  // 7. Open-Source Public Datasets & Curated Sample Benchmark Hub
+  datasets: router({
+    overview: publicProcedure.query(async () => {
+      await autoSeedOnce();
+      const allInspections = await db.listInspections();
+      const allSlopes = await db.listSlopes();
+      return {
+        catalog: PUBLIC_DATASETS_CATALOG,
+        curatedSamples: CURATED_SAMPLE_IMAGES,
+        categories: Object.values(DEFECT_CATEGORIES),
+        availableInspections: allInspections.map(i => ({
+          id: i.id,
+          batchCode: i.batchCode,
+          title: i.title,
+          slopeNo: allSlopes.find(s => s.id === i.slopeId)?.slopeNo ?? "",
+        })),
+      };
+    }),
+  }),
+
+  // 8. Multi-Visit Longitudinal Change Comparison
+  compare: router({
+    bySlope: publicProcedure
+      .input(
+        z.object({
+          slopeId: z.number(),
+          baselineInspectionId: z.number().optional(),
+          targetInspectionId: z.number().optional(),
+        })
+      )
+      .query(async ({ input }) => {
+        await autoSeedOnce();
+        const slope = await db.getSlopeById(input.slopeId);
+        if (!slope) return null;
+        const slopeInspections = await db.listInspections(input.slopeId);
+        if (slopeInspections.length === 0) {
+          return { slope, inspections: [], baseline: null, target: null, deltas: [] };
+        }
+
+        // slopeInspections is ordered newest first
+        const target =
+          slopeInspections.find(i => i.id === input.targetInspectionId) ?? slopeInspections[0];
+        const baseline =
+          slopeInspections.find(i => i.id === input.baselineInspectionId) ??
+          slopeInspections[1] ??
+          slopeInspections[0];
+
+        const [baseFindings, targetFindings, baseImages, targetImages] = await Promise.all([
+          db.listFindings({ inspectionId: baseline.id }),
+          db.listFindings({ inspectionId: target.id }),
+          db.listImagesByInspection(baseline.id),
+          db.listImagesByInspection(target.id),
+        ]);
+
+        const baseImgMap = new Map(baseImages.map(i => [i.id, i]));
+        const targetImgMap = new Map(targetImages.map(i => [i.id, i]));
+
+        type DeltaRow = {
+          key: string;
+          drainageElement: string;
+          category: string;
+          changeType: "new_observed" | "persistent" | "cleared_or_absent" | "not_observable";
+          baselineFinding: (typeof baseFindings)[number] | null;
+          targetFinding: (typeof targetFindings)[number] | null;
+          baselineImageUrl: string | null;
+          targetImageUrl: string | null;
+          note: string;
+        };
+
+        const deltas: DeltaRow[] = [];
+        const matchedBaseIds = new Set<number>();
+
+        for (const tf of targetFindings) {
+          if (tf.reviewStatus === "rejected_fp") continue;
+          const tCat = tf.reviewedCategory || tf.aiCategory;
+          const match = baseFindings.find(
+            bf =>
+              bf.reviewStatus !== "rejected_fp" &&
+              !matchedBaseIds.has(bf.id) &&
+              bf.drainageElement === tf.drainageElement &&
+              (bf.reviewedCategory || bf.aiCategory) === tCat
+          );
+          if (match) {
+            matchedBaseIds.add(match.id);
+            deltas.push({
+              key: `${tf.drainageElement}-${tCat}-${tf.id}`,
+              drainageElement: tf.drainageElement,
+              category: tCat,
+              changeType: tCat === "not_observable" ? "not_observable" : "persistent",
+              baselineFinding: match,
+              targetFinding: tf,
+              baselineImageUrl: baseImgMap.get(match.imageId)?.imageUrl ?? null,
+              targetImageUrl: targetImgMap.get(tf.imageId)?.imageUrl ?? null,
+              note: "两期航片在同一排水构件均观察到同类可见特征（属视觉对比观察，不直接等同结构恶化结论）。",
+            });
+          } else {
+            deltas.push({
+              key: `new-${tf.id}`,
+              drainageElement: tf.drainageElement,
+              category: tCat,
+              changeType: tCat === "not_observable" ? "not_observable" : "new_observed",
+              baselineFinding: null,
+              targetFinding: tf,
+              baselineImageUrl: null,
+              targetImageUrl: targetImgMap.get(tf.imageId)?.imageUrl ?? null,
+              note:
+                tCat === "not_observable"
+                  ? "最新批次存在遮蔽或盲区，标记为不可观测。"
+                  : "最新批次新观察到的外部可见异常（须区分光照/角度变化与实质物理变化）。",
+            });
+          }
+        }
+
+        for (const bf of baseFindings) {
+          if (bf.reviewStatus === "rejected_fp" || matchedBaseIds.has(bf.id)) continue;
+          const bCat = bf.reviewedCategory || bf.aiCategory;
+          deltas.push({
+            key: `cleared-${bf.id}`,
+            drainageElement: bf.drainageElement,
+            category: bCat,
+            changeType: "cleared_or_absent",
+            baselineFinding: bf,
+            targetFinding: null,
+            baselineImageUrl: baseImgMap.get(bf.imageId)?.imageUrl ?? null,
+            targetImageUrl: null,
+            note: "基线批次观察到该项，最新批次未检出（请结合维护完工记录确认是否已清理，避免漏检误判）。",
+          });
+        }
+
+        return {
+          slope,
+          inspections: slopeInspections,
+          baseline,
+          target,
+          baselineFindingsCount: baseFindings.filter(f => f.reviewStatus !== "rejected_fp").length,
+          targetFindingsCount: targetFindings.filter(f => f.reviewStatus !== "rejected_fp").length,
+          deltas,
+        };
+      }),
+  }),
 });
+
+async function persistImageAnalysisResult(
+  imageId: number,
+  inspectionId: number,
+  slopeId: number,
+  analysis: Awaited<ReturnType<typeof runTwoStageVisualAnalysis>>
+) {
+  await db.updateInspectionImage(imageId, {
+    qualityFlag: analysis.qualityFlag,
+    blurScore: analysis.blurScore,
+    exposureStatus: analysis.exposureStatus,
+    analysisStatus: "completed",
+    modelVersion: analysis.modelVersion,
+    vlmSummary: analysis.vlmSummary,
+    vlmLimitations: analysis.vlmLimitations,
+  });
+
+  const created = [];
+  for (let i = 0; i < analysis.findings.length; i++) {
+    const f = analysis.findings[i];
+    const code = `FND-${slopeId}-${imageId}-${String(i + 1).padStart(2, "0")}`;
+    const row = await db.createFinding({
+      inspectionId,
+      imageId,
+      slopeId,
+      findingCode: code,
+      aiCategory: f.aiCategory,
+      confidence: f.confidence,
+      bboxJson: f.bbox,
+      slope3dPosJson: f.slope3dPos,
+      drainageElement: f.drainageElement,
+      vlmEvidenceDesc: f.vlmEvidenceDesc,
+      vlmNotObservableNote: f.vlmNotObservableNote,
+      reviewCue: f.reviewCue,
+      reviewStatus: f.aiCategory === "not_observable" ? "not_observable" : "pending",
+      reviewedCategory: f.aiCategory === "not_observable" ? "not_observable" : null,
+      escalationRequired: f.escalationRequired,
+      followupStatus: "open",
+      modelVersion: analysis.modelVersion,
+    });
+    if (row) created.push(row);
+  }
+  await db.createAuditLog({
+    entityType: "inspection",
+    entityId: inspectionId,
+    action: "AI_TWO_STAGE_ANALYSIS_RUN",
+    actorName: "Recon AI 视觉引擎",
+    actorRole: "自动化视觉筛查",
+    modelVersion: analysis.modelVersion,
+    afterJson: {
+      imageId,
+      usedLiveVlm: analysis.usedLiveVlm,
+      findingsCount: created.length,
+      categories: created.map(c => c.aiCategory),
+    },
+    notes: `完成影像 #${imageId} 两阶段视觉分析（共 ${created.length} 项输出）`,
+  });
+  return created;
+}
+
+async function refreshInspectionQualitySummary(inspectionId: number) {
+  const [images, inspFindings] = await Promise.all([
+    db.listImagesByInspection(inspectionId),
+    db.listFindings({ inspectionId }),
+  ]);
+  const blurFlagged = images.filter(i => i.qualityFlag === "warn_blur").length;
+  const exposureFlagged = images.filter(i => i.qualityFlag === "warn_exposure").length;
+  const privacyMasked = images.filter(i => i.privacyMasked).length;
+  const occluded = images.filter(i => i.qualityFlag === "warn_occlusion");
+  const hasEscalation = inspFindings.some(f => f.escalationRequired);
+  const hasPending = inspFindings.some(f => f.reviewStatus === "pending");
+
+  await db.updateInspection(inspectionId, {
+    qualitySummary: {
+      totalImages: images.length,
+      blurFlagged,
+      exposureFlagged,
+      privacyMasked,
+      coverageGaps: occluded.map(o => `${o.fileName} 存在遮挡或盲区（Not Observable）`),
+    },
+    escalationFlag: hasEscalation,
+    status: images.length === 0 ? "uploading" : hasPending ? "in_review" : "draft_ready",
+  });
+}
 
 export type AppRouter = typeof appRouter;

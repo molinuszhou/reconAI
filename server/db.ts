@@ -1,13 +1,26 @@
-import { eq } from "drizzle-orm";
+import { desc, eq, and } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
-import { InsertUser, users } from "../drizzle/schema";
-import { ENV } from './_core/env';
+import {
+  auditLogs,
+  findings,
+  InsertAuditLog,
+  InsertFinding,
+  InsertInspection,
+  InsertInspectionImage,
+  InsertMission,
+  InsertReportExport,
+  InsertSlope,
+  InsertUser,
+  inspectionImages,
+  inspections,
+  missions,
+  reportExports,
+  slopes,
+  users,
+} from "../drizzle/schema";
+import { ENV } from "./_core/env";
 
-// The managed database closes a connection after about 340 seconds without
-// traffic, and TCP keep-alive does not prevent it. Keep this pool when changing
-// the file: it closes idle connections first, so a request after a quiet period
-// does not pick up a connection the server already dropped.
 const IDLE_TIMEOUT_MS = 240_000;
 const CONNECTION_LOST_CODES = new Set(["PROTOCOL_CONNECTION_LOST", "ECONNRESET", "EPIPE"]);
 
@@ -25,13 +38,10 @@ function createDb(uri: string) {
   const pool = mysql.createPool({
     uri,
     connectionLimit: 10,
-    // mysql2 closes idle connections only when maxIdle is below connectionLimit.
     maxIdle: 5,
     idleTimeout: IDLE_TIMEOUT_MS,
   });
 
-  // Retry a read once on another connection when its connection was lost.
-  // Writes are not retried: a lost connection cannot tell whether they applied.
   for (const method of ["query", "execute"] as const) {
     const run = pool[method].bind(pool) as (...args: unknown[]) => Promise<unknown>;
     const runWithRetry = async (...args: unknown[]) => {
@@ -50,7 +60,6 @@ function createDb(uri: string) {
 
 let _db: ReturnType<typeof createDb> | null = null;
 
-// Lazily create the drizzle instance so local tooling can run without a DB.
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
@@ -63,74 +72,252 @@ export async function getDb() {
   return _db;
 }
 
-export async function upsertUser(user: InsertUser): Promise<void> {
-  if (!user.openId) {
-    throw new Error("User openId is required for upsert");
-  }
-
+export async function requireDb() {
   const db = await getDb();
-  if (!db) {
-    throw new Error("Database is not available");
-  }
+  if (!db) throw new Error("Database is not available");
+  return db;
+}
 
-  try {
-    const values: InsertUser = {
-      openId: user.openId,
-    };
-    const updateSet: Record<string, unknown> = {};
+export async function upsertUser(user: InsertUser): Promise<void> {
+  if (!user.openId) throw new Error("User openId is required for upsert");
+  const db = await requireDb();
 
-    const textFields = ["name", "email", "loginMethod"] as const;
-    type TextField = (typeof textFields)[number];
+  const values: InsertUser = { openId: user.openId };
+  const updateSet: Record<string, unknown> = {};
+  const textFields = ["name", "email", "loginMethod"] as const;
 
-    const assignNullable = (field: TextField) => {
-      const value = user[field];
-      if (value === undefined) return;
+  for (const field of textFields) {
+    const value = user[field];
+    if (value !== undefined) {
       const normalized = value ?? null;
       values[field] = normalized;
       updateSet[field] = normalized;
-    };
-
-    textFields.forEach(assignNullable);
-
-    if (user.lastSignedIn !== undefined) {
-      values.lastSignedIn = user.lastSignedIn;
-      updateSet.lastSignedIn = user.lastSignedIn;
     }
-    if (user.role !== undefined) {
-      values.role = user.role;
-      updateSet.role = user.role;
-    } else if (user.openId === ENV.ownerOpenId) {
-      values.role = 'admin';
-      updateSet.role = 'admin';
-    }
-
-    if (!values.lastSignedIn) {
-      values.lastSignedIn = new Date();
-    }
-
-    if (Object.keys(updateSet).length === 0) {
-      updateSet.lastSignedIn = new Date();
-    }
-
-    await db.insert(users).values(values).onDuplicateKeyUpdate({
-      set: updateSet,
-    });
-  } catch (error) {
-    console.error("[Database] Failed to upsert user:", error);
-    throw error;
   }
+
+  if (user.lastSignedIn !== undefined) {
+    values.lastSignedIn = user.lastSignedIn;
+    updateSet.lastSignedIn = user.lastSignedIn;
+  }
+  if (user.role !== undefined) {
+    values.role = user.role;
+    updateSet.role = user.role;
+  } else if (user.openId === ENV.ownerOpenId) {
+    values.role = "admin";
+    updateSet.role = "admin";
+  }
+
+  if (!values.lastSignedIn) values.lastSignedIn = new Date();
+  if (Object.keys(updateSet).length === 0) updateSet.lastSignedIn = new Date();
+
+  await db.insert(users).values(values).onDuplicateKeyUpdate({ set: updateSet });
 }
 
 export async function getUserByOpenId(openId: string) {
   const db = await getDb();
-  if (!db) {
-    console.warn("[Database] Cannot get user: database not available");
-    return undefined;
-  }
-
+  if (!db) return undefined;
   const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
-
-  return result.length > 0 ? result[0] : undefined;
+  return result[0];
 }
 
-// TODO: add feature queries here as your schema grows.
+// --- Slopes ---
+export async function listSlopes() {
+  const db = await requireDb();
+  return db.select().from(slopes).orderBy(desc(slopes.updatedAt));
+}
+
+export async function getSlopeById(id: number) {
+  const db = await requireDb();
+  const rows = await db.select().from(slopes).where(eq(slopes.id, id)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function createSlope(data: InsertSlope) {
+  const db = await requireDb();
+  const [res] = await db.insert(slopes).values(data);
+  return getSlopeById(Number(res.insertId));
+}
+
+export async function updateSlope(id: number, data: Partial<InsertSlope>) {
+  const db = await requireDb();
+  await db.update(slopes).set(data).where(eq(slopes.id, id));
+  return getSlopeById(id);
+}
+
+// --- Missions ---
+export async function listMissions(slopeId?: number) {
+  const db = await requireDb();
+  if (slopeId) {
+    return db
+      .select()
+      .from(missions)
+      .where(eq(missions.slopeId, slopeId))
+      .orderBy(desc(missions.createdAt));
+  }
+  return db.select().from(missions).orderBy(desc(missions.createdAt));
+}
+
+export async function getMissionById(id: number) {
+  const db = await requireDb();
+  const rows = await db.select().from(missions).where(eq(missions.id, id)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function createMission(data: InsertMission) {
+  const db = await requireDb();
+  const [res] = await db.insert(missions).values(data);
+  return getMissionById(Number(res.insertId));
+}
+
+export async function updateMissionStatus(
+  id: number,
+  status: "draft" | "simulated" | "exported" | "flown"
+) {
+  const db = await requireDb();
+  await db.update(missions).set({ status }).where(eq(missions.id, id));
+  return getMissionById(id);
+}
+
+// --- Inspections ---
+export async function listInspections(slopeId?: number) {
+  const db = await requireDb();
+  if (slopeId) {
+    return db
+      .select()
+      .from(inspections)
+      .where(eq(inspections.slopeId, slopeId))
+      .orderBy(desc(inspections.inspectionDate), desc(inspections.createdAt));
+  }
+  return db
+    .select()
+    .from(inspections)
+    .orderBy(desc(inspections.inspectionDate), desc(inspections.createdAt));
+}
+
+export async function getInspectionById(id: number) {
+  const db = await requireDb();
+  const rows = await db.select().from(inspections).where(eq(inspections.id, id)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function createInspection(data: InsertInspection) {
+  const db = await requireDb();
+  const [res] = await db.insert(inspections).values(data);
+  return getInspectionById(Number(res.insertId));
+}
+
+export async function updateInspection(id: number, data: Partial<InsertInspection>) {
+  const db = await requireDb();
+  await db.update(inspections).set(data).where(eq(inspections.id, id));
+  return getInspectionById(id);
+}
+
+// --- Inspection Images ---
+export async function listImagesByInspection(inspectionId: number) {
+  const db = await requireDb();
+  return db
+    .select()
+    .from(inspectionImages)
+    .where(eq(inspectionImages.inspectionId, inspectionId))
+    .orderBy(desc(inspectionImages.createdAt));
+}
+
+export async function getImageById(id: number) {
+  const db = await requireDb();
+  const rows = await db.select().from(inspectionImages).where(eq(inspectionImages.id, id)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function createInspectionImage(data: InsertInspectionImage) {
+  const db = await requireDb();
+  const [res] = await db.insert(inspectionImages).values(data);
+  return getImageById(Number(res.insertId));
+}
+
+export async function updateInspectionImage(id: number, data: Partial<InsertInspectionImage>) {
+  const db = await requireDb();
+  await db.update(inspectionImages).set(data).where(eq(inspectionImages.id, id));
+  return getImageById(id);
+}
+
+// --- Findings ---
+export async function listFindings(filters?: {
+  inspectionId?: number;
+  slopeId?: number;
+  reviewStatus?: string;
+}) {
+  const db = await requireDb();
+  const conds = [];
+  if (filters?.inspectionId) conds.push(eq(findings.inspectionId, filters.inspectionId));
+  if (filters?.slopeId) conds.push(eq(findings.slopeId, filters.slopeId));
+  if (filters?.reviewStatus && filters.reviewStatus !== "all") {
+    conds.push(
+      eq(
+        findings.reviewStatus,
+        filters.reviewStatus as "pending" | "confirmed" | "modified" | "rejected_fp" | "not_observable"
+      )
+    );
+  }
+  if (conds.length === 0) {
+    return db.select().from(findings).orderBy(desc(findings.createdAt));
+  }
+  return db
+    .select()
+    .from(findings)
+    .where(and(...conds))
+    .orderBy(desc(findings.createdAt));
+}
+
+export async function getFindingById(id: number) {
+  const db = await requireDb();
+  const rows = await db.select().from(findings).where(eq(findings.id, id)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function createFinding(data: InsertFinding) {
+  const db = await requireDb();
+  const [res] = await db.insert(findings).values(data);
+  return getFindingById(Number(res.insertId));
+}
+
+export async function deleteFindingsByImage(imageId: number) {
+  const db = await requireDb();
+  await db.delete(findings).where(eq(findings.imageId, imageId));
+}
+
+export async function updateFinding(id: number, data: Partial<InsertFinding>) {
+  const db = await requireDb();
+  await db.update(findings).set(data).where(eq(findings.id, id));
+  return getFindingById(id);
+}
+
+// --- Audit Logs ---
+export async function listAuditLogs(limit = 60) {
+  const db = await requireDb();
+  return db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(limit);
+}
+
+export async function createAuditLog(data: InsertAuditLog) {
+  const db = await requireDb();
+  const [res] = await db.insert(auditLogs).values(data);
+  return Number(res.insertId);
+}
+
+// --- Report Exports ---
+export async function listReportExports(inspectionId?: number) {
+  const db = await requireDb();
+  if (inspectionId) {
+    return db
+      .select()
+      .from(reportExports)
+      .where(eq(reportExports.inspectionId, inspectionId))
+      .orderBy(desc(reportExports.createdAt));
+  }
+  return db.select().from(reportExports).orderBy(desc(reportExports.createdAt));
+}
+
+export async function createReportExport(data: InsertReportExport) {
+  const db = await requireDb();
+  const [res] = await db.insert(reportExports).values(data);
+  return Number(res.insertId);
+}

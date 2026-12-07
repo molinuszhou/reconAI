@@ -1,0 +1,13 @@
+{
+  "routes": [
+    { "path": "/", "title": "总览与试点看板 — Recon AI" },
+    { "path": "/slopes", "title": "香港斜坡资产台账 — Recon AI" },
+    { "path": "/missions", "title": "大疆航线规划与 WPML 导出 — Recon AI" },
+    { "path": "/inspections", "title": "巡检批次与两阶段 AI 分析 — Recon AI" },
+    { "path": "/inspections/:id", "title": "巡检影像详情与缺陷定位 — Recon AI" },
+    { "path": "/review", "title": "人工复核与审计工作台 — Recon AI" },
+    { "path": "/reports", "title": "Geoguide 5 附录 B 草案报告 — Recon AI" },
+    { "path": "/datasets", "title": "开源基础数据集与评测中心 — Recon AI" },
+    { "path": "/compare", "title": "多次巡检历史对比 — Recon AI" }
+  ]
+}
