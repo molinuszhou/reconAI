@@ -75,6 +75,13 @@ export interface SceneGeometrySpec {
   baseAltM: number;
 }
 
+export interface ScenePointCloudDot {
+  lng: number;
+  lat: number;
+  altM: number;
+  colorHex: string;
+}
+
 const VECTOR_HEX: Record<string, string> = {
   crest_u_channel: "#00D4FF",
   berm_u_channel: "#38BDF8",
@@ -96,6 +103,7 @@ interface SlopeCesiumSceneProps {
   flightProgress: number;
   isFlying: boolean;
   safeBufferM: number;
+  pointCloudPoints?: ScenePointCloudDot[];
   theme?: "portal" | "field";
   className?: string;
   onCustomMeshLoaded?: (label: string) => void;
@@ -151,6 +159,7 @@ export const SlopeCesiumScene: React.FC<SlopeCesiumSceneProps> = ({
   flightProgress,
   isFlying,
   safeBufferM,
+  pointCloudPoints = [],
   theme = "portal",
   className = "",
   onCustomMeshLoaded,
@@ -166,10 +175,12 @@ export const SlopeCesiumScene: React.FC<SlopeCesiumSceneProps> = ({
   const droneDsRef = useRef<Cesium.CustomDataSource | null>(null);
   const customTilesetRef = useRef<Cesium.Cesium3DTileset | null>(null);
   const customGlbRef = useRef<Cesium.Model | null>(null);
+  const pointCloudCollectionRef = useRef<Cesium.PointPrimitiveCollection | null>(null);
 
   const [basemap, setBasemap] = useState<"esri" | "hk_landsd" | "osm">("esri");
   const [cameraMode, setCameraMode] = useState<"orbit" | "front" | "top" | "fpv">("orbit");
   const [showSlopeMesh, setShowSlopeMesh] = useState(true);
+  const [showPointCloud, setShowPointCloud] = useState(true);
   const [showVectors, setShowVectors] = useState(true);
   const [showNormals, setShowNormals] = useState(true);
   const [showSightlines, setShowSightlines] = useState(true);
@@ -285,6 +296,10 @@ export const SlopeCesiumScene: React.FC<SlopeCesiumSceneProps> = ({
     viewer.dataSources.add(vectorDs);
     viewer.dataSources.add(routeDs);
     viewer.dataSources.add(droneDs);
+
+    const pcCollection = new Cesium.PointPrimitiveCollection();
+    viewer.scene.primitives.add(pcCollection);
+    pointCloudCollectionRef.current = pcCollection;
 
     viewerRef.current = viewer;
     meshDsRef.current = meshDs;
@@ -811,6 +826,24 @@ export const SlopeCesiumScene: React.FC<SlopeCesiumSceneProps> = ({
     });
   }, [cameraMode, latitude, longitude, spec.spanM, spec.heightM, spec.runM, spec.baseAltM]);
 
+  // 7b. Render real parsed .las / .ply 3D Point Cloud on the Cesium Globe via PointPrimitiveCollection
+  useEffect(() => {
+    const pc = pointCloudCollectionRef.current;
+    if (!pc) return;
+    pc.removeAll();
+    if (!showPointCloud || pointCloudPoints.length === 0) return;
+
+    for (const pt of pointCloudPoints) {
+      pc.add({
+        position: Cesium.Cartesian3.fromDegrees(pt.lng, pt.lat, pt.altM + 0.12),
+        color: Cesium.Color.fromCssColorString(pt.colorHex),
+        pixelSize: 4.5,
+        outlineColor: Cesium.Color.fromCssColorString("#09131F").withAlpha(0.35),
+        outlineWidth: 0.5,
+      });
+    }
+  }, [pointCloudPoints, showPointCloud]);
+
   // Load External 3D Tiles (HK CSDI / DJI Terra tileset.json) directly onto the Cesium Globe
   const handleLoad3DTiles = async (urlOverride?: string) => {
     const url = (urlOverride ?? tilesUrlInput).trim();
@@ -1011,6 +1044,19 @@ export const SlopeCesiumScene: React.FC<SlopeCesiumSceneProps> = ({
           >
             边坡体
           </button>
+          {pointCloudPoints.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowPointCloud(v => !v)}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border backdrop-blur ${
+                showPointCloud
+                  ? "bg-purple-500/30 border-purple-400/70 text-purple-200"
+                  : "bg-slate-950/80 border-slate-700 text-slate-400"
+              }`}
+            >
+              LiDAR 点云 ({pointCloudPoints.length})
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowVectors(v => !v)}

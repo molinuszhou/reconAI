@@ -1,0 +1,21 @@
+CREATE TABLE `fieldLinkConfigs` (
+	`id` int AUTO_INCREMENT NOT NULL,
+	`configKey` varchar(64) NOT NULL,
+	`ntripEnabled` boolean NOT NULL DEFAULT true,
+	`ntripHost` varchar(160) NOT NULL DEFAULT 'rtk.geodetic.gov.hk',
+	`ntripPort` int NOT NULL DEFAULT 2101,
+	`ntripMountpoint` varchar(80) NOT NULL DEFAULT 'HKSC_RTCM32',
+	`ntripUsername` varchar(120) NOT NULL DEFAULT 'satref_pilot_demo',
+	`ntripPassword` varchar(120) NOT NULL DEFAULT '',
+	`coordinateSystem` varchar(64) NOT NULL DEFAULT 'WGS84 / HK1980 Grid',
+	`hkpdGeoidOffsetM` double NOT NULL DEFAULT -2.18,
+	`streamProtocol` enum('simulated_hud','webrtc_whep','hls_http','rtsp_mediamtx') NOT NULL DEFAULT 'simulated_hud',
+	`whepPlayUrl` varchar(255) NOT NULL DEFAULT 'http://127.0.0.1:8889/dji-m4e/whep',
+	`rtspPushUrl` varchar(255) NOT NULL DEFAULT 'rtsp://192.168.1.100:8554/dji-m4e',
+	`rtmpPushUrl` varchar(255) NOT NULL DEFAULT 'rtmp://192.168.1.100:1935/live/dji-m4e',
+	`hlsPlayUrl` varchar(255) NOT NULL DEFAULT 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
+	`videoQuality` enum('adaptive','smooth','hd_720p','fhd_1080p') NOT NULL DEFAULT 'fhd_1080p',
+	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	CONSTRAINT `fieldLinkConfigs_id` PRIMARY KEY(`id`),
+	CONSTRAINT `fieldLinkConfigs_configKey_unique` UNIQUE(`configKey`)
+);

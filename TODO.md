@@ -39,3 +39,8 @@
   - **三维目标自动识别与三维矢量导出**：自动识别坡顶截水 U 型渠、马道 U 型渠、阶梯急流槽、坡脚明渠、集水井格栅、挡土墙排水孔口群等 6 类排水目标及外法向量，持久化至 MySQL（`slope3dVectors`），支持一键导出标准 RFC 7946 `3D GeoJSON` 与 `3D KML`。
   - **法向偏置避障自动航线与大疆飞控**：沿三维表面法向量自动计算贴坡航点、云台俯仰/偏航角、GSD 与安全避障包络，一键生成并下载大疆 Pilot 2 WPML 1.0.2 `.kmz`，提供 DJI Cloud API v2 MQTT 下发报文预览、三维/FPV 执飞仿真与飞控审计日志（`flightControlLogs`）。
   - **独立全屏飞控端（`/field-pilot` PWA）与配套 Android App 源码（`mobile-pilot-app/`）**：支持脱离门户侧边栏独立全屏访问与离线壳 PWA 安装，并同步交付基于 Kotlin + Jetpack Compose + DJI Mobile SDK v5 的原生 Android 现场飞控 App 工程源码（不编译打包 APK）。
+
+- [x] **10. 真实点云几何分割、香港 SatRef NTRIP RTK 与实时视频图传叠加扩展**
+  - **服务端真实 `.las / .ply` 点云解析与几何分割（`server/services/pointCloudAnalyzer.ts`）**：支持解析二进制/ASCII `.ply` 与标准 ASPRS `.las` 点云，自动拟合坡面法向与高程带，几何分割 6 类排水目标三维矢量，并通过 CesiumJS `PointPrimitiveCollection` 实时叠加渲染上传点云；提供 `/api/slopes/:id/sample-pointcloud.ply` 示范点云下载。
+  - **香港地政总署 SatRef NTRIP RTK 配置与诊断（`server/services/satrefNtrip.ts` + `fieldLinkConfigs` 表）**：内置香港 6 个核心 SatRef CORS 基准站（`HKSC` / `HKQT` / `HKST` / `HKSL` / `HKFN` / `HKVRS`）并按当前斜坡经纬度自动计算最近距离推荐，支持实时 TCP/NTRIP 握手探测与 `/api/rtk/config` 持久化同步。
+  - **实时视频图传叠加（WebRTC WHEP / RTSP→MediaMTX / HLS / 机载 OSD+AI框演练）与 Android MSDK v5 同步升级**：在 `/flight-control` 与 `/field-pilot` 新增可缩放画中画图传叠加组件 `LiveVideoHud.tsx`，并在 `mobile-pilot-app/` 新增 `SatRefRtkManager.kt` 与 `DjiLiveStreamManager.kt`（原生 FPV Surface 画中画 + RTSP/RTMP 推流 + SatRef 一键直连，不编译 APK）。

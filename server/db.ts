@@ -4,8 +4,10 @@ import mysql from "mysql2/promise";
 import {
   auditLogs,
   findings,
+  fieldLinkConfigs,
   flightControlLogs,
   InsertAuditLog,
+  InsertFieldLinkConfig,
   InsertFinding,
   InsertFlightControlLog,
   InsertInspection,
@@ -375,4 +377,36 @@ export async function createFlightControlLog(data: InsertFlightControlLog) {
     .where(eq(flightControlLogs.id, Number(res.insertId)))
     .limit(1);
   return rows[0] ?? null;
+}
+
+// --- HK SatRef NTRIP RTK & Live Video Stream Config ---
+export async function getOrCreateFieldLinkConfig(configKey = "default") {
+  const db = await requireDb();
+  const existing = await db
+    .select()
+    .from(fieldLinkConfigs)
+    .where(eq(fieldLinkConfigs.configKey, configKey))
+    .limit(1);
+  if (existing[0]) return existing[0];
+
+  await db.insert(fieldLinkConfigs).values({ configKey });
+  const created = await db
+    .select()
+    .from(fieldLinkConfigs)
+    .where(eq(fieldLinkConfigs.configKey, configKey))
+    .limit(1);
+  return created[0];
+}
+
+export async function updateFieldLinkConfig(
+  patch: Partial<Omit<InsertFieldLinkConfig, "id" | "configKey">>,
+  configKey = "default"
+) {
+  const db = await requireDb();
+  await getOrCreateFieldLinkConfig(configKey);
+  await db
+    .update(fieldLinkConfigs)
+    .set(patch)
+    .where(eq(fieldLinkConfigs.configKey, configKey));
+  return getOrCreateFieldLinkConfig(configKey);
 }

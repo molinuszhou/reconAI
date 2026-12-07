@@ -1,12 +1,14 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { DJI_ENTERPRISE_DRONES } from "@shared/reconai";
 import {
   SlopeCesiumScene,
   type SceneAutoWaypoint,
+  type ScenePointCloudDot,
   type SceneSlopeVector,
 } from "./SlopeCesiumScene";
+import { LiveVideoHud } from "./LiveVideoHud";
 import { toast } from "sonner";
 import {
   Activity,
@@ -18,6 +20,7 @@ import {
   Download,
   ExternalLink,
   FileCode2,
+  FileUp,
   Hand,
   Home,
   Layers,
@@ -28,10 +31,12 @@ import {
   RotateCcw,
   Route,
   Satellite,
+  Save,
   ShieldCheck,
   SlidersHorizontal,
   Smartphone,
   Sparkles,
+  Video,
   Wifi,
 } from "lucide-react";
 
@@ -64,18 +69,24 @@ type GatewayType =
   | "dji_msdk_v5_app"
   | "field_simulator";
 
+type StreamProtocol = "simulated_hud" | "webrtc_whep" | "hls_http" | "rtsp_mediamtx";
+
 interface FlightControlWorkspaceProps {
   mode: "portal" | "standalone";
 }
 
 export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ mode }) => {
   const isStandalone = mode === "standalone";
+  const pcFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [selectedSlopeId, setSelectedSlopeId] = useState<number | undefined>(undefined);
-  const [activeTab, setActiveTab] = useState<"vectors" | "route" | "control" | "mobile">("vectors");
+  const [activeTab, setActiveTab] = useState<"vectors" | "route" | "control" | "rtk" | "mobile">(
+    "vectors"
+  );
   const [drawerOpen, setDrawerOpen] = useState(true);
+  const [showLiveVideoHud, setShowLiveVideoHud] = useState(false);
 
-  // Target extraction classes & mesh source label
+  // Target extraction classes & point-cloud state
   const [targetClasses, setTargetClasses] = useState<VectorFeatureClass[]>([
     "crest_u_channel",
     "berm_u_channel",
@@ -85,6 +96,15 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
     "weephole_array",
   ]);
   const [meshSourceName, setMeshSourceName] = useState("HK_CSDI_3D_PhotoMesh_CesiumTiles");
+  const [pointCloudPoints, setPointCloudPoints] = useState<ScenePointCloudDot[]>([]);
+  const [pointCloudReport, setPointCloudReport] = useState<{
+    filename: string;
+    format: string;
+    totalPointsParsed: number;
+    estimatedSlopeAngleDeg: number;
+    pointDensityPerSqm: number;
+    summaryNotes: string;
+  } | null>(null);
 
   // Auto-routing parameters
   const [droneModel, setDroneModel] = useState<string>("m4e");
@@ -118,13 +138,62 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
   const [batteryPct, setBatteryPct] = useState<number>(96);
   const [photosCaptured, setPhotosCaptured] = useState<number>(0);
 
-  // Query workspace data
+  // SatRef NTRIP RTK & Live Video Stream form state (synced with MySQL fieldLinkConfigs)
+  const [ntripEnabled, setNtripEnabled] = useState(true);
+  const [ntripHost, setNtripHost] = useState("rtk.geodetic.gov.hk");
+  const [ntripPort, setNtripPort] = useState(2101);
+  const [ntripMountpoint, setNtripMountpoint] = useState("HKSC_RTCM32");
+  const [ntripUsername, setNtripUsername] = useState("satref_pilot_demo");
+  const [ntripPassword, setNtripPassword] = useState("");
+  const [coordinateSystem, setCoordinateSystem] = useState("WGS84 / HK1980 Grid");
+  const [hkpdGeoidOffsetM, setHkpdGeoidOffsetM] = useState(-2.18);
+  const [ntripProbeResult, setNtripProbeResult] = useState<{
+    reachable: boolean;
+    latencyMs: number;
+    responseLine: string;
+    diagnosis: string;
+  } | null>(null);
+
+  const [streamProtocol, setStreamProtocol] = useState<StreamProtocol>("simulated_hud");
+  const [whepPlayUrl, setWhepPlayUrl] = useState("http://127.0.0.1:8889/dji-m4e/whep");
+  const [rtspPushUrl, setRtspPushUrl] = useState("rtsp://192.168.1.100:8554/dji-m4e");
+  const [rtmpPushUrl, setRtmpPushUrl] = useState("rtmp://192.168.1.100:1935/live/dji-m4e");
+  const [hlsPlayUrl, setHlsPlayUrl] = useState("https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8");
+  const [videoQuality, setVideoQuality] = useState<"adaptive" | "smooth" | "hd_720p" | "fhd_1080p">(
+    "fhd_1080p"
+  );
+
+  // Queries
   const workspaceQuery = trpc.flightControl.workspace.useQuery({ slopeId: selectedSlopeId });
   const workspace = workspaceQuery.data;
   const slope = workspace?.slope ?? null;
   const vectors = (workspace?.vectors ?? []) as SceneSlopeVector[];
 
-  // Sync default drone payload when drone changes
+  const linkConfigQuery = trpc.flightControl.fieldLinkConfig.useQuery(
+    { slopeId: slope?.id },
+    { enabled: Boolean(slope?.id) }
+  );
+
+  // Hydrate SatRef NTRIP + Video Stream state from persisted MySQL config
+  useEffect(() => {
+    const cfg = linkConfigQuery.data?.config;
+    if (!cfg) return;
+    setNtripEnabled(cfg.ntripEnabled);
+    setNtripHost(cfg.ntripHost);
+    setNtripPort(cfg.ntripPort);
+    setNtripMountpoint(cfg.ntripMountpoint);
+    setNtripUsername(cfg.ntripUsername);
+    setNtripPassword(cfg.ntripPassword);
+    setCoordinateSystem(cfg.coordinateSystem);
+    setHkpdGeoidOffsetM(cfg.hkpdGeoidOffsetM);
+    setStreamProtocol(cfg.streamProtocol);
+    setWhepPlayUrl(cfg.whepPlayUrl);
+    setRtspPushUrl(cfg.rtspPushUrl);
+    setRtmpPushUrl(cfg.rtmpPushUrl);
+    setHlsPlayUrl(cfg.hlsPlayUrl);
+    setVideoQuality(cfg.videoQuality);
+  }, [linkConfigQuery.data?.config]);
+
   const selectedDrone = useMemo(
     () => DJI_ENTERPRISE_DRONES.find(d => d.id === droneModel) ?? DJI_ENTERPRISE_DRONES[1],
     [droneModel]
@@ -143,6 +212,46 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
       workspaceQuery.refetch();
     },
     onError: err => toast.error(`目标提取失败：${err.message}`),
+  });
+
+  const analyzePointCloudMutation = trpc.flightControl.analyzePointCloud.useMutation({
+    onSuccess: res => {
+      setPointCloudPoints(res.cesiumPreviewPoints);
+      setPointCloudReport({
+        filename: res.filename,
+        format: res.format,
+        totalPointsParsed: res.totalPointsParsed,
+        estimatedSlopeAngleDeg: res.estimatedSlopeAngleDeg,
+        pointDensityPerSqm: res.pointDensityPerSqm,
+        summaryNotes: res.summaryNotes,
+      });
+      setMeshSourceName(res.filename);
+      toast.success(
+        `真实点云解析完成（${res.totalPointsParsed.toLocaleString()} 点），已提取 ${res.savedVectors.length} 组三维矢量并渲染至 Cesium！`
+      );
+      workspaceQuery.refetch();
+    },
+    onError: err => toast.error(`点云解析失败：${err.message}`),
+  });
+
+  const runSamplePointCloudMutation = trpc.flightControl.runSamplePointCloud.useMutation({
+    onSuccess: res => {
+      setPointCloudPoints(res.cesiumPreviewPoints);
+      setPointCloudReport({
+        filename: res.filename,
+        format: res.format,
+        totalPointsParsed: res.totalPointsParsed,
+        estimatedSlopeAngleDeg: res.estimatedSlopeAngleDeg,
+        pointDensityPerSqm: res.pointDensityPerSqm,
+        summaryNotes: res.summaryNotes,
+      });
+      setMeshSourceName(res.filename);
+      toast.success(
+        `已完成香港边坡示范 LiDAR .ply 点云几何分割（${res.totalPointsParsed.toLocaleString()} 点 → ${res.savedVectors.length} 组矢量）`
+      );
+      workspaceQuery.refetch();
+    },
+    onError: err => toast.error(`示范点云分割失败：${err.message}`),
   });
 
   const toggleVectorMutation = trpc.flightControl.toggleVector.useMutation({
@@ -169,7 +278,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
       if (res.mission) {
         setSavedMissionId(res.mission.id);
         toast.success(
-          `已生成并保存大疆三维法向航线 ${res.mission.missionCode}（${res.mission.waypointCount} 航点，可直接下载 WPML .kmz）`
+          `已生成并保存大疆三维法向航线 ${res.mission.missionCode}（${res.mission.waypointCount} 航点）`
         );
       }
       setPreviewWaypoints(res.plan.waypoints3d as SceneAutoWaypoint[]);
@@ -183,14 +292,30 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
     onError: err => toast.error(`飞控指令记录失败：${err.message}`),
   });
 
-  // Cloud API JSON preview for currently active mission
+  const updateLinkConfigMutation = trpc.flightControl.updateFieldLinkConfig.useMutation({
+    onSuccess: () => {
+      toast.success("已保存并同步至 /api/rtk/config 与 /api/stream/config（Android App 实时生效）");
+      linkConfigQuery.refetch();
+    },
+    onError: err => toast.error(`保存失败：${err.message}`),
+  });
+
+  const testNtripMutation = trpc.flightControl.testNtripConnection.useMutation({
+    onSuccess: res => {
+      setNtripProbeResult(res);
+      if (res.reachable) toast.success(`SatRef NTRIP 探测成功 (${res.latencyMs}ms)`);
+      else toast.info(`NTRIP 探测完成：${res.responseLine}`);
+    },
+    onError: err => toast.error(`NTRIP 探测异常：${err.message}`),
+  });
+
   const activeMissionId = savedMissionId ?? workspace?.missions?.[0]?.id ?? null;
   const cloudApiQuery = trpc.flightControl.cloudApiPayload.useQuery(
     { missionId: activeMissionId ?? 0 },
     { enabled: Boolean(activeMissionId) }
   );
 
-  // Automatically preview 3D normal-offset route whenever slope / vectors / params change
+  // Auto preview normal-offset route whenever slope/vectors/params change
   const enabledVectorKey = vectors.map(v => `${v.id}:${v.enabled ? 1 : 0}`).join(",");
   useEffect(() => {
     if (!slope) return;
@@ -215,7 +340,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
     flightSpeedMs,
   ]);
 
-  // Smooth real-time flight simulation loop when FLYING or RTH
+  // Smooth real-time flight simulation loop
   useEffect(() => {
     if (flightStatus !== "FLYING" && flightStatus !== "RTH") return;
     const totalWps = Math.max(1, previewWaypoints.length);
@@ -249,7 +374,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                 altM: previewWaypoints[totalWps - 1]?.wgs.altM ?? 20,
                 speedMs: 0,
                 batteryPct: Math.round(batteryPct),
-                rtkStatus: "RTK_FIX",
+                rtkStatus: `SatRef:${ntripMountpoint}`,
                 waypointIdx: totalWps,
                 photosCaptured: totalWps,
               },
@@ -275,7 +400,32 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
 
   const currentWp = previewWaypoints[activeWaypointIdx] ?? null;
 
-  // Dispatch DJI Flight Control Command
+  // Handle real local .las / .ply file upload to server geometric segmentation engine
+  const handlePointCloudFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !slope) return;
+    if (file.size > 32 * 1024 * 1024) {
+      toast.error("单个点云文件请控制在 32MB 以内（建议先抽稀后上传）");
+      e.target.value = "";
+      return;
+    }
+    try {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const resultStr = typeof reader.result === "string" ? reader.result : "";
+        analyzePointCloudMutation.mutate({
+          slopeId: slope.id,
+          filename: file.name,
+          fileBase64: resultStr,
+          targetClasses,
+        });
+      };
+      reader.readAsDataURL(file);
+    } finally {
+      e.target.value = "";
+    }
+  };
+
   const handleFlightCommand = (
     cmd:
       | "PREFLIGHT_CHECK"
@@ -288,7 +438,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
   ) => {
     if (!slope) return;
     if (!activeMissionId) {
-      toast.warning("请先点击「保存为大疆三维航线」生成可下发的 WPML 任务后再执飞");
+      toast.warning("请先在「② 航线」中保存大疆三维航线后再执飞");
       setActiveTab("route");
       return;
     }
@@ -296,7 +446,9 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
     if (cmd === "PREFLIGHT_CHECK") {
       setFlightStatus("CHECKED");
       setBatteryPct(96);
-      toast.success("起飞前自检通过：RTK FIXED (24星) · 六向避障开启 · 香港 CAD 空域边界核验正常");
+      toast.success(
+        `起飞前自检通过：SatRef ${ntripMountpoint} RTK FIXED · 六向避障开启 · CAD 空域核验正常`
+      );
     } else if (cmd === "FLIGHTTASK_PREPARE") {
       setFlightStatus("PREPARED");
       setFlightProgress(0);
@@ -314,10 +466,10 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
       toast.info("已恢复自动航线断点续飞");
     } else if (cmd === "MANUAL_TAKEOVER") {
       setFlightStatus("MANUAL");
-      toast.warning("飞手已切换至遥控器 P/S 档手动接管模式（自动航线已安全终止）");
+      toast.warning("飞手已切换至遥控器手动接管模式（自动航线已安全终止）");
     } else if (cmd === "RTH_TRIGGERED") {
       setFlightStatus("RTH");
-      toast.warning("已触发一键智能返航 (RTH)，无人机正按安全高度返航");
+      toast.warning("已触发一键智能返航 (RTH)");
     }
 
     dispatchCommandMutation.mutate({
@@ -330,7 +482,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
         altM: currentWp?.wgs.altM ?? 20,
         speedMs: cmd === "FLIGHTTASK_EXECUTE" ? flightSpeedMs : 0,
         batteryPct: Math.round(batteryPct),
-        rtkStatus: "RTK_FIX",
+        rtkStatus: `SatRef:${ntripMountpoint}`,
         waypointIdx: activeWaypointIdx + 1,
         photosCaptured,
       },
@@ -363,7 +515,6 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
     );
   }
 
-  // Reusable Panel Body (rendered either as Portal right rail or Standalone slide-over drawer)
   const renderControlPanel = () => (
     <div
       className={`flex flex-col h-full ${
@@ -372,7 +523,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
           : "bg-white text-[#0E1B2A] border border-[#DCE3EC] rounded-lg"
       }`}
     >
-      {/* Slope Selector + Step Tabs */}
+      {/* Slope Selector + 5 Workflow Tabs */}
       <div
         className={`p-3 border-b space-y-2.5 ${
           isStandalone ? "border-slate-700/80" : "border-[#DCE3EC]"
@@ -389,6 +540,8 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
           onChange={e => {
             setSelectedSlopeId(Number(e.target.value));
             setSavedMissionId(null);
+            setPointCloudPoints([]);
+            setPointCloudReport(null);
             setFlightProgress(0);
             setFlightStatus("STANDBY");
           }}
@@ -405,14 +558,15 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
           ))}
         </select>
 
-        {/* 4 Workflow Tabs */}
-        <div className="grid grid-cols-4 gap-1 text-[11px]">
+        {/* 5 Clean Workflow Tabs */}
+        <div className="grid grid-cols-5 gap-1 text-[10px]">
           {(
             [
-              { id: "vectors", label: "① 矢量识别", icon: Layers },
-              { id: "route", label: "② 自动航线", icon: Route },
-              { id: "control", label: "③ 飞控执飞", icon: Radio },
-              { id: "mobile", label: "④ App端", icon: Smartphone },
+              { id: "vectors", label: "矢量/点云", icon: Layers },
+              { id: "route", label: "自动航线", icon: Route },
+              { id: "control", label: "飞控/图传", icon: Radio },
+              { id: "rtk", label: "SatRef", icon: Satellite },
+              { id: "mobile", label: "App端", icon: Smartphone },
             ] as const
           ).map(tab => {
             const Icon = tab.icon;
@@ -440,13 +594,91 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
 
       {/* Tab Content Scroll Area */}
       <div className="flex-1 overflow-y-auto p-3.5 space-y-3.5">
-        {/* TAB 1: 3D Target Auto-Extraction & 3D Vector Export */}
+        {/* TAB 1: Real .las/.ply Point Cloud Geometric Segmentation + 3D Vectors */}
         {activeTab === "vectors" && (
           <>
+            {/* Real .las / .ply Point Cloud Parser Card */}
+            <div
+              className={`p-2.5 rounded-lg border space-y-2 ${
+                isStandalone
+                  ? "bg-slate-900/85 border-purple-500/40"
+                  : "bg-[#F8F5FF] border-purple-200"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold flex items-center gap-1.5">
+                  <FileUp className="w-3.5 h-3.5 text-purple-500" />
+                  真实 `.las / .ply` 点云服务端几何分割
+                </span>
+                <a
+                  href={`/api/slopes/${slope.id}/sample-pointcloud.ply`}
+                  className="text-[10px] font-mono text-purple-500 hover:underline inline-flex items-center gap-0.5"
+                >
+                  <Download className="w-2.5 h-2.5" /> 下载样本.ply
+                </a>
+              </div>
+              <p className="text-[10px] opacity-75 leading-relaxed">
+                支持直接上传大疆禅思 L2/L1 或三维建模导出的标准 ASPRS <code className="font-mono">.las</code> / <code className="font-mono">.ply</code> 点云，服务端解析真实坐标并分割排水矢量，同时在 Cesium 地球叠加点云渲染。
+              </p>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  disabled={analyzePointCloudMutation.isPending}
+                  onClick={() => pcFileInputRef.current?.click()}
+                  className="py-1.5 px-2 rounded bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white text-[11px] font-medium flex items-center justify-center gap-1"
+                >
+                  <FileUp className="w-3.5 h-3.5" />
+                  {analyzePointCloudMutation.isPending ? "解析中..." : "上传 .las / .ply"}
+                </button>
+                <button
+                  type="button"
+                  disabled={runSamplePointCloudMutation.isPending}
+                  onClick={() =>
+                    runSamplePointCloudMutation.mutate({
+                      slopeId: slope.id,
+                      targetClasses,
+                    })
+                  }
+                  className="py-1.5 px-2 rounded bg-[#0E1B2A] hover:bg-slate-800 disabled:opacity-50 text-white text-[11px] font-medium flex items-center justify-center gap-1"
+                >
+                  <Sparkles className="w-3 h-3 text-[#F4A261]" />
+                  {runSamplePointCloudMutation.isPending ? "分割中..." : "一键实测示范点云"}
+                </button>
+              </div>
+              <input
+                ref={pcFileInputRef}
+                type="file"
+                accept=".las,.ply"
+                className="hidden"
+                onChange={handlePointCloudFileUpload}
+              />
+
+              {pointCloudReport && (
+                <div
+                  className={`p-2 rounded text-[10px] font-mono space-y-0.5 border ${
+                    isStandalone
+                      ? "bg-slate-950 border-purple-500/30 text-purple-200"
+                      : "bg-white border-purple-200 text-slate-700"
+                  }`}
+                >
+                  <div className="font-semibold truncate">{pointCloudReport.filename}</div>
+                  <div>
+                    格式: {pointCloudReport.format.toUpperCase()} · 总点数:{" "}
+                    {pointCloudReport.totalPointsParsed.toLocaleString()}
+                  </div>
+                  <div>
+                    拟合坡角: {pointCloudReport.estimatedSlopeAngleDeg}° · 密度:{" "}
+                    {pointCloudReport.pointDensityPerSqm} pts/m²
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Target Class Selector */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold">选择待识别排水设施目标</span>
-                <span className="text-[10px] font-mono opacity-65">3D Mesh 几何语义分割</span>
+                <span className="text-xs font-semibold">待识别排水设施目标类型</span>
+                <span className="text-[10px] font-mono opacity-65">3D 语义提取</span>
               </div>
               <div className="grid grid-cols-2 gap-1.5">
                 {VECTOR_CLASSES.map(cls => {
@@ -491,7 +723,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                 <Sparkles className="w-3.5 h-3.5" />
                 {extractMutation.isPending
                   ? "正在三维网格自动识别排水目标..."
-                  : "自动识别三维模型目标并生成矢量"}
+                  : "基于实景网格重新提取三维矢量"}
               </button>
             </div>
 
@@ -499,14 +731,14 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold">
-                  已提取三维矢量图层 ({vectors.filter(v => v.enabled).length}/{vectors.length})
+                  三维矢量图层 ({vectors.filter(v => v.enabled).length}/{vectors.length})
                 </span>
                 <div className="flex items-center gap-1">
                   <a
                     href={`/api/slopes/${slope.id}/vectors/geojson`}
                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono bg-sky-600/15 text-sky-500 border border-sky-500/30 hover:bg-sky-600/25"
                   >
-                    <Download className="w-3 h-3" /> 3D GeoJSON
+                    <Download className="w-3 h-3" /> GeoJSON
                   </a>
                   <a
                     href={`/api/slopes/${slope.id}/vectors/kml`}
@@ -523,7 +755,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                   return (
                     <div
                       key={v.id}
-                      className={`p-2 rounded border text-[11px] flex items-start justify-between gap-2 transition-colors ${
+                      className={`p-2 rounded border text-[11px] flex items-start justify-between gap-2 ${
                         isStandalone
                           ? "bg-slate-900/75 border-slate-700/70"
                           : "bg-[#F8FAFC] border-[#DCE3EC]"
@@ -551,7 +783,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                           </div>
                           <div className="font-mono text-[10px] opacity-70 mt-0.5">
                             {v.vectorCode} · {v.geometryType} · {v.pointsJson.length} 顶点 ·{" "}
-                            {Math.round(v.confidence * 100)}% 置信度
+                            {Math.round(v.confidence * 100)}%
                           </div>
                         </div>
                       </label>
@@ -605,7 +837,6 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                 </select>
               </div>
 
-              {/* Numeric Sliders */}
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <div className="flex justify-between text-[11px]">
@@ -692,7 +923,6 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
               </div>
             </div>
 
-            {/* Live Computed Route KPIs */}
             {previewStats && (
               <div
                 className={`p-2.5 rounded-md border grid grid-cols-3 gap-2 text-center ${
@@ -769,7 +999,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                   className="flex-1 py-2 px-3 rounded-md bg-[#D96B27] hover:bg-[#c35d1e] text-white text-xs font-semibold flex items-center justify-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  下载大疆 Pilot 2 (.kmz)
+                  下载 Pilot 2 (.kmz)
                 </a>
                 <button
                   type="button"
@@ -783,7 +1013,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
           </>
         )}
 
-        {/* TAB 3: DJI Field Flight Control & Cloud API v2 Protocol */}
+        {/* TAB 3: DJI Field Flight Control + Live Video Stream (WebRTC / RTSP / HLS) */}
         {activeTab === "control" && (
           <>
             <div className="space-y-2">
@@ -820,7 +1050,6 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                 </div>
               </div>
 
-              {/* Command Buttons Grid */}
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
                   type="button"
@@ -878,23 +1107,158 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
               </div>
             </div>
 
-            {/* DJI Cloud API v2 MQTT Payload Inspector */}
+            {/* Live Video Stream Overlay Configurator (WebRTC WHEP / RTSP / HLS / Simulated OSD) */}
+            <div
+              className={`p-2.5 rounded-lg border space-y-2 ${
+                isStandalone
+                  ? "bg-slate-900/85 border-sky-500/40"
+                  : "bg-[#F0F7FA] border-sky-200"
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold flex items-center gap-1.5">
+                  <Video className="w-3.5 h-3.5 text-sky-500" />
+                  实时视频图传叠加 (WebRTC / RTSP)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowLiveVideoHud(v => !v)}
+                  className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                    showLiveVideoHud
+                      ? "bg-rose-600 text-white"
+                      : "bg-sky-600 hover:bg-sky-500 text-white"
+                  }`}
+                >
+                  {showLiveVideoHud ? "关闭画中画" : "开启画中画"}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <div>
+                  <label className="text-[10px] opacity-75 block mb-0.5">视频流协议模式</label>
+                  <select
+                    value={streamProtocol}
+                    onChange={e => setStreamProtocol(e.target.value as StreamProtocol)}
+                    className={`w-full px-2 py-1 rounded text-[11px] border ${
+                      isStandalone
+                        ? "bg-slate-950 border-slate-700 text-white"
+                        : "bg-white border-sky-200"
+                    }`}
+                  >
+                    <option value="simulated_hud">机载 OSD + AI 框演练</option>
+                    <option value="webrtc_whep">WebRTC 低延迟 (WHEP)</option>
+                    <option value="rtsp_mediamtx">大疆 RTSP → MediaMTX</option>
+                    <option value="hls_http">HLS / HTTP (.m3u8)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] opacity-75 block mb-0.5">大疆推流画质</label>
+                  <select
+                    value={videoQuality}
+                    onChange={e =>
+                      setVideoQuality(
+                        e.target.value as "adaptive" | "smooth" | "hd_720p" | "fhd_1080p"
+                      )
+                    }
+                    className={`w-full px-2 py-1 rounded text-[11px] border ${
+                      isStandalone
+                        ? "bg-slate-950 border-slate-700 text-white"
+                        : "bg-white border-sky-200"
+                    }`}
+                  >
+                    <option value="fhd_1080p">超清 1080p</option>
+                    <option value="hd_720p">高清 720p</option>
+                    <option value="smooth">流畅 540p</option>
+                    <option value="adaptive">自适应码率</option>
+                  </select>
+                </div>
+              </div>
+
+              {(streamProtocol === "webrtc_whep" || streamProtocol === "rtsp_mediamtx") && (
+                <div className="space-y-1.5">
+                  <div>
+                    <label className="text-[10px] opacity-75 block">WebRTC WHEP 播放地址</label>
+                    <input
+                      type="text"
+                      value={whepPlayUrl}
+                      onChange={e => setWhepPlayUrl(e.target.value)}
+                      className={`w-full px-2 py-1 rounded text-[10px] font-mono border ${
+                        isStandalone
+                          ? "bg-slate-950 border-slate-700 text-sky-200"
+                          : "bg-white border-sky-200"
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] opacity-75 block">
+                      大疆 MSDK / Pilot 2 RTSP 推流地址
+                    </label>
+                    <input
+                      type="text"
+                      value={rtspPushUrl}
+                      onChange={e => setRtspPushUrl(e.target.value)}
+                      className={`w-full px-2 py-1 rounded text-[10px] font-mono border ${
+                        isStandalone
+                          ? "bg-slate-950 border-slate-700 text-sky-200"
+                          : "bg-white border-sky-200"
+                      }`}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {streamProtocol === "hls_http" && (
+                <div>
+                  <label className="text-[10px] opacity-75 block">HLS / HTTP 视频地址</label>
+                  <input
+                    type="text"
+                    value={hlsPlayUrl}
+                    onChange={e => setHlsPlayUrl(e.target.value)}
+                    className={`w-full px-2 py-1 rounded text-[10px] font-mono border ${
+                      isStandalone
+                        ? "bg-slate-950 border-slate-700 text-sky-200"
+                        : "bg-white border-sky-200"
+                    }`}
+                  />
+                </div>
+              )}
+
+              <button
+                type="button"
+                disabled={updateLinkConfigMutation.isPending}
+                onClick={() => {
+                  updateLinkConfigMutation.mutate({
+                    streamProtocol,
+                    whepPlayUrl,
+                    rtspPushUrl,
+                    rtmpPushUrl,
+                    hlsPlayUrl,
+                    videoQuality,
+                  });
+                  setShowLiveVideoHud(true);
+                }}
+                className="w-full py-1.5 px-2.5 rounded bg-[#0E1B2A] hover:bg-slate-800 text-white text-[11px] font-medium flex items-center justify-center gap-1.5"
+              >
+                <Save className="w-3 h-3 text-sky-400" />
+                保存图传配置并开启叠加
+              </button>
+            </div>
+
+            {/* DJI Cloud API v2 MQTT & Live Push Payload Inspector */}
             {cloudApiQuery.data && (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="font-semibold flex items-center gap-1">
                     <FileCode2 className="w-3.5 h-3.5 text-sky-500" />
-                    DJI Cloud API v2 MQTT 下发报文
-                  </span>
-                  <span className="font-mono text-[10px] opacity-70">
-                    {cloudApiQuery.data.protocol}
+                    DJI Cloud API v2 航线与直播下发报文
                   </span>
                 </div>
-                <pre className="p-2.5 rounded bg-[#09131F] text-sky-200 border border-slate-700/80 text-[10px] font-mono overflow-x-auto max-h-40 leading-relaxed">
+                <pre className="p-2 rounded bg-[#09131F] text-sky-200 border border-slate-700/80 text-[10px] font-mono overflow-x-auto max-h-36 leading-relaxed">
                   {JSON.stringify(
                     {
                       topic: cloudApiQuery.data.mqttTopic,
-                      prepare: cloudApiQuery.data.flighttask_prepare,
+                      flighttask_prepare: cloudApiQuery.data.flighttask_prepare.data.file,
+                      live_start_push: linkConfigQuery.data?.djiLiveStartPushPayload?.data,
                     },
                     null,
                     2
@@ -903,14 +1267,14 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
               </div>
             )}
 
-            {/* Recent Flight Control Audit Logs */}
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-semibold">最近飞控指令与遥测日志</div>
-              <div className="space-y-1 max-h-40 overflow-y-auto">
-                {(workspace.flightLogs ?? []).slice(0, 8).map(log => (
+            {/* Recent Flight Logs */}
+            <div className="space-y-1">
+              <div className="text-[11px] font-semibold">最近飞控遥测审计日志</div>
+              <div className="space-y-1 max-h-32 overflow-y-auto">
+                {(workspace.flightLogs ?? []).slice(0, 6).map(log => (
                   <div
                     key={log.id}
-                    className={`px-2 py-1.5 rounded border text-[10px] font-mono flex items-center justify-between gap-2 ${
+                    className={`px-2 py-1 rounded border text-[10px] font-mono flex items-center justify-between gap-2 ${
                       isStandalone
                         ? "bg-slate-900/70 border-slate-800 text-slate-300"
                         : "bg-slate-50 border-[#DCE3EC] text-[#334155]"
@@ -924,17 +1288,244 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                     </span>
                   </div>
                 ))}
-                {(workspace.flightLogs ?? []).length === 0 && (
-                  <div className="text-[11px] opacity-60 py-2 text-center">
-                    暂无飞控记录，点击上方按钮执行自检与下发。
-                  </div>
-                )}
               </div>
             </div>
           </>
         )}
 
-        {/* TAB 4: Standalone Field Pilot Terminal + DJI MSDK v5 Android App Companion */}
+        {/* TAB 4: Hong Kong LandsD SatRef NTRIP RTK Configuration & Live Probe */}
+        {activeTab === "rtk" && (
+          <div className="space-y-3 text-xs">
+            <div
+              className={`p-2.5 rounded-lg border space-y-2 ${
+                isStandalone
+                  ? "bg-slate-900/85 border-emerald-500/40"
+                  : "bg-[#F0FBF6] border-emerald-200"
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-semibold flex items-center gap-1.5">
+                  <Satellite className="w-4 h-4 text-emerald-500" />
+                  香港地政总署 SatRef-RTK (NTRIP)
+                </span>
+                <label className="inline-flex items-center gap-1 text-[11px] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={ntripEnabled}
+                    onChange={e => setNtripEnabled(e.target.checked)}
+                    className="accent-emerald-500"
+                  />
+                  启用
+                </label>
+              </div>
+              <p className="text-[10px] opacity-80 leading-relaxed">
+                配置香港地政总署免费公开的 <strong>SatRef CORS 连续运行参考站</strong> 差分流，一键同步至大疆 Pilot 2 与配套 Android MSDK v5 App（`GET /api/rtk/config`），实现贴坡厘米级定位。
+              </p>
+
+              {/* Nearest CORS Station Recommendations */}
+              <div className="space-y-1">
+                <div className="text-[10px] font-semibold opacity-80">
+                  按当前斜坡 ({slope.slopeNo}) 距离自动推荐基准站：
+                </div>
+                <div className="grid grid-cols-2 gap-1">
+                  {(linkConfigQuery.data?.rankedStations ?? []).slice(0, 6).map((st, i) => {
+                    const selected = ntripMountpoint === st.mountpoint;
+                    return (
+                      <button
+                        key={st.code}
+                        type="button"
+                        onClick={() => setNtripMountpoint(st.mountpoint)}
+                        className={`p-1.5 rounded text-left border transition-colors ${
+                          selected
+                            ? "bg-emerald-600 text-white border-emerald-400"
+                            : isStandalone
+                              ? "bg-slate-950/70 border-slate-700 text-slate-300 hover:border-emerald-500/50"
+                              : "bg-white border-emerald-200 text-slate-700 hover:bg-emerald-50"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between font-mono text-[10px] font-semibold">
+                          <span>{st.mountpoint}</span>
+                          <span>{st.distanceKm}km</span>
+                        </div>
+                        <div className="text-[9px] opacity-80 truncate">
+                          {i === 0 ? "★ 最近 · " : ""}
+                          {st.region}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* NTRIP Caster Connection Form */}
+            <div className="space-y-2">
+              <div className="grid grid-cols-3 gap-2">
+                <div className="col-span-2">
+                  <label className="text-[10px] opacity-75 block mb-0.5">NTRIP Caster 主机</label>
+                  <input
+                    type="text"
+                    value={ntripHost}
+                    onChange={e => setNtripHost(e.target.value)}
+                    className={`w-full px-2 py-1.5 rounded text-[11px] font-mono border ${
+                      isStandalone
+                        ? "bg-slate-900 border-slate-700 text-white"
+                        : "bg-[#F5F7F9] border-[#DCE3EC]"
+                    }`}
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] opacity-75 block mb-0.5">端口</label>
+                  <input
+                    type="number"
+                    value={ntripPort}
+                    onChange={e => setNtripPort(Number(e.target.value) || 2101)}
+                    className={`w-full px-2 py-1.5 rounded text-[11px] font-mono border ${
+                      isStandalone
+                        ? "bg-slate-900 border-slate-700 text-white"
+                        : "bg-[#F5F7F9] border-[#DCE3EC]"
+                    }`}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-[10px] opacity-75 block mb-0.5">挂载点 (Mountpoint)</label>
+                  <input
+                    type="text"
+                    value={ntripMountpoint}
+                    onChange={e => setNtripMountpoint(e.target.value)}
+                    className={`w-full px-2 py-1.5 rounded text-[11px] font-mono border ${
+                      isStandalone
+                        ? "bg-slate-900 border-slate-700 text-white"
+                        : "bg-[#F5F7F9] border-[#DCE3EC]"
+                    }`}
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] opacity-75 block mb-0.5">HKPD 大地水准面改正 (m)</label>
+                  <input
+                    type="number"
+                    step={0.01}
+                    value={hkpdGeoidOffsetM}
+                    onChange={e => setHkpdGeoidOffsetM(Number(e.target.value))}
+                    className={`w-full px-2 py-1.5 rounded text-[11px] font-mono border ${
+                      isStandalone
+                        ? "bg-slate-900 border-slate-700 text-white"
+                        : "bg-[#F5F7F9] border-[#DCE3EC]"
+                    }`}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-[10px] opacity-75 block mb-0.5">SatRef 账号 (Username)</label>
+                  <input
+                    type="text"
+                    value={ntripUsername}
+                    onChange={e => setNtripUsername(e.target.value)}
+                    className={`w-full px-2 py-1.5 rounded text-[11px] font-mono border ${
+                      isStandalone
+                        ? "bg-slate-900 border-slate-700 text-white"
+                        : "bg-[#F5F7F9] border-[#DCE3EC]"
+                    }`}
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] opacity-75 block mb-0.5">SatRef 密码 (Password)</label>
+                  <input
+                    type="password"
+                    value={ntripPassword}
+                    placeholder="填入已注册密码"
+                    onChange={e => setNtripPassword(e.target.value)}
+                    className={`w-full px-2 py-1.5 rounded text-[11px] font-mono border ${
+                      isStandalone
+                        ? "bg-slate-900 border-slate-700 text-white"
+                        : "bg-[#F5F7F9] border-[#DCE3EC]"
+                    }`}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] opacity-75 block mb-0.5">目标坐标系基准</label>
+                <select
+                  value={coordinateSystem}
+                  onChange={e => setCoordinateSystem(e.target.value)}
+                  className={`w-full px-2 py-1.5 rounded text-[11px] border ${
+                    isStandalone
+                      ? "bg-slate-900 border-slate-700 text-white"
+                      : "bg-[#F5F7F9] border-[#DCE3EC]"
+                  }`}
+                >
+                  <option value="WGS84 / HK1980 Grid">WGS84 (ITRF2014) + 香港 1980 方格网映射</option>
+                  <option value="WGS84 Ellipsoidal">WGS84 椭球高 (DJI WPML 默认)</option>
+                  <option value="HKPD Vertical Datum">香港主水平基准 (HKPD EGM2008)</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={testNtripMutation.isPending}
+                  onClick={() =>
+                    testNtripMutation.mutate({
+                      host: ntripHost,
+                      port: ntripPort,
+                      mountpoint: ntripMountpoint,
+                      username: ntripUsername,
+                      password: ntripPassword,
+                    })
+                  }
+                  className="py-2 px-2.5 rounded bg-slate-800 hover:bg-slate-700 text-white text-[11px] font-medium flex items-center justify-center gap-1"
+                >
+                  <Wifi className="w-3.5 h-3.5 text-sky-400" />
+                  {testNtripMutation.isPending ? "探测中..." : "实测 NTRIP 连通性"}
+                </button>
+                <button
+                  type="button"
+                  disabled={updateLinkConfigMutation.isPending}
+                  onClick={() =>
+                    updateLinkConfigMutation.mutate({
+                      ntripEnabled,
+                      ntripHost,
+                      ntripPort,
+                      ntripMountpoint,
+                      ntripUsername,
+                      ntripPassword,
+                      coordinateSystem,
+                      hkpdGeoidOffsetM,
+                    })
+                  }
+                  className="py-2 px-2.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold flex items-center justify-center gap-1"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  保存并同步至 App
+                </button>
+              </div>
+
+              {ntripProbeResult && (
+                <div
+                  className={`p-2 rounded border text-[10px] space-y-1 ${
+                    ntripProbeResult.reachable
+                      ? "bg-emerald-500/10 border-emerald-500/40 text-emerald-400"
+                      : "bg-amber-500/10 border-amber-500/40 text-amber-400"
+                  }`}
+                >
+                  <div className="font-mono font-semibold">
+                    [{ntripProbeResult.reachable ? "REACHABLE" : "SANDBOX_NOTE"}]{" "}
+                    {ntripProbeResult.responseLine} · {ntripProbeResult.latencyMs}ms
+                  </div>
+                  <div className="leading-relaxed opacity-90">{ntripProbeResult.diagnosis}</div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 5: Standalone Field Pilot Terminal + Expanded DJI MSDK v5 Android App */}
         {activeTab === "mobile" && (
           <div className="space-y-3 text-xs">
             <div
@@ -946,10 +1537,10 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
             >
               <div className="flex items-center gap-2 font-semibold">
                 <ExternalLink className="w-4 h-4 text-sky-500" />
-                <span>1. 独立访问飞控终端 (Web / PWA)</span>
+                <span>1. 独立全屏飞控终端 (Web / PWA)</span>
               </div>
               <p className="text-[11px] opacity-80 leading-relaxed">
-                支持脱离门户侧边栏独立全屏访问，适配 <strong>iPad / Android 平板 / DJI RC Plus 遥控器浏览器</strong>，支持「添加到主屏幕」作为离线壳 PWA 使用。
+                支持脱离门户侧边栏独立全屏访问，适配 <strong>iPad / Android 平板 / DJI RC Plus 遥控器</strong>，内含 CesiumJS 3D 地球、点云分割、SatRef RTK 配置与实时视频图传 HUD。
               </p>
               <div className="font-mono text-[10px] px-2 py-1.5 rounded bg-slate-950 text-sky-300 break-all">
                 {standaloneUrl}
@@ -974,24 +1565,24 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
             >
               <div className="flex items-center gap-2 font-semibold">
                 <Smartphone className="w-4 h-4 text-[#D96B27]" />
-                <span>2. 配套原生 Android App 端 (DJI MSDK v5)</span>
+                <span>2. 原生 Android 飞控 App (DJI MSDK v5 · 已扩展)</span>
               </div>
               <p className="text-[11px] opacity-80 leading-relaxed">
-                已同步构建完整的 <strong>Kotlin + Jetpack Compose + DJI Mobile SDK v5</strong> 移动端飞控 App 工程源码（直连 DJI RC Plus / Matrice 4E / M350 RTK 遥控器，拉取本平台生成的 WPML <code className="font-mono">.kmz</code> 与 3D GeoJSON 矢量，执行起飞自检、航线上传、实时遥测回传与一键接管/返航）。
+                已完成全套 Kotlin + Jetpack Compose + MSDK v5 源码升级（不编译 APK）：支持 <strong>原生相机图传 Surface + RTSP/RTMP 推流</strong>、<strong>自动拉取香港 SatRef NTRIP RTK 配置</strong> 与 <strong>WPML .kmz 航线直推</strong>。
               </p>
               <div className="space-y-1 font-mono text-[10px] p-2 rounded bg-slate-950 text-emerald-300">
                 <div>📁 mobile-pilot-app/</div>
-                <div className="pl-3">├── settings.gradle.kts &amp; app/build.gradle.kts (MSDK 5.10)</div>
-                <div className="pl-3">├── data/ReconAiApiClient.kt (拉取斜坡/3D矢量/KMZ/上报遥测)</div>
-                <div className="pl-3">├── dji/DjiWaypointMissionManager.kt (KMZ推送+RTK+避障)</div>
-                <div className="pl-3">├── ui/FieldTelemetryViewModel.kt (实时飞控状态机)</div>
-                <div className="pl-3">└── ui/FieldPilotScreen.kt (RC Plus 横屏触控 HUD)</div>
+                <div className="pl-3">├── dji/DjiWaypointMissionManager.kt (KMZ推送+起飞自检)</div>
+                <div className="pl-3">├── dji/SatRefRtkManager.kt (香港 SatRef NTRIP 直连)</div>
+                <div className="pl-3">├── dji/DjiLiveStreamManager.kt (FPV图传+RTSP/RTMP推流)</div>
+                <div className="pl-3">├── data/ReconAiApiClient.kt (矢量/KMZ/RTK/图传同步)</div>
+                <div className="pl-3">└── ui/FieldPilotScreen.kt (双屏 Cesium+实时图传 HUD)</div>
               </div>
-              <div className="text-[11px] opacity-75">
-                API 对接基址（移动端 App 配置项）：
-                <span className="font-mono block text-[10px] mt-0.5 text-sky-500">
-                  GET /api/slopes/{"{id}"}/vectors/geojson · GET /api/missions/{"{id}"}/kmz · POST /api/trpc/flightControl.dispatchCommand
-                </span>
+              <div className="text-[10px] font-mono opacity-80 space-y-0.5">
+                <div>• GET /api/rtk/config (同步 SatRef NTRIP)</div>
+                <div>• GET /api/stream/config (同步 WebRTC/RTSP 推流)</div>
+                <div>• GET /api/slopes/{"{id}"}/vectors/geojson (同步三维矢量)</div>
+                <div>• GET /api/missions/{"{id}"}/kmz (下载大疆航线包)</div>
               </div>
             </div>
           </div>
@@ -1001,18 +1592,16 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
   );
 
   // =========================================================================
-  // STANDALONE FULL-SCREEN FIELD PILOT TERMINAL LAYOUT (/field-pilot)
+  // STANDALONE FULL-SCREEN FIELD PILOT TERMINAL (/field-pilot)
   // =========================================================================
   if (isStandalone) {
     return (
       <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#09131F] text-slate-100 select-none">
-        {/* Top Outdoor High-Contrast Flight Telemetry HUD */}
-        <header className="h-14 shrink-0 px-3 sm:px-4 bg-[#0E1B2A] border-b border-slate-700/80 flex items-center justify-between gap-3 z-20">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="h-14 shrink-0 px-3 sm:px-4 bg-[#0E1B2A] border-b border-slate-700/80 flex items-center justify-between gap-2 z-20">
+          <div className="flex items-center gap-2.5 min-w-0">
             <Link
               href="/flight-control"
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700"
-              title="返回 Recon AI 完整门户"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">门户</span>
@@ -1023,7 +1612,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                   RECON FIELD PILOT
                 </span>
                 <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#D96B27]/25 text-[#F4A261] border border-[#D96B27]/50">
-                  CESIUM 3D · MSDK v5
+                  CESIUM 3D · SatRef
                 </span>
                 <span
                   className={`font-mono text-[10px] px-2 py-0.5 rounded font-semibold ${
@@ -1043,42 +1632,57 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
             </div>
           </div>
 
-          {/* Real-time Telemetry Badges */}
-          <div className="hidden lg:flex items-center gap-3 font-mono text-xs">
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-900 border border-emerald-500/40 text-emerald-300">
-              <Satellite className="w-3.5 h-3.5" /> RTK FIX · 24
-            </div>
+          <div className="hidden lg:flex items-center gap-2.5 font-mono text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setDrawerOpen(true);
+                setActiveTab("rtk");
+              }}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-emerald-500/40 text-emerald-300"
+              title="点击配置香港 SatRef NTRIP RTK"
+            >
+              <Satellite className="w-3.5 h-3.5" /> {ntripMountpoint}
+            </button>
             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-sky-300">
-              <Compass className="w-3.5 h-3.5" /> ALT{" "}
+              <Compass className="w-3.5 h-3.5" />{" "}
               {currentWp ? `${currentWp.wgs.altM.toFixed(1)}m` : "--"}
-            </div>
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-amber-300">
-              <Navigation className="w-3.5 h-3.5" /> 贴坡距{" "}
-              {currentWp ? `${currentWp.standoffActualM}m` : `${standoffDistM}m`}
             </div>
             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-emerald-300">
               <BatteryCharging className="w-3.5 h-3.5" /> {Math.round(batteryPct)}%
             </div>
             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-slate-200">
               <Activity className="w-3.5 h-3.5 text-[#F4A261]" /> WP{" "}
-              {previewWaypoints.length > 0 ? activeWaypointIdx + 1 : 0}/{previewWaypoints.length} ·{" "}
-              {photosCaptured} 张
+              {previewWaypoints.length > 0 ? activeWaypointIdx + 1 : 0}/{previewWaypoints.length}
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(v => !v)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-medium"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-[#F4A261]" />
-            {drawerOpen ? "收起规划面板" : "展开规划面板"}
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowLiveVideoHud(v => !v)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border text-xs font-medium ${
+                showLiveVideoHud
+                  ? "bg-sky-600 border-sky-400 text-white"
+                  : "bg-slate-800 hover:bg-slate-700 border-slate-600 text-sky-300"
+              }`}
+            >
+              <Video className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{showLiveVideoHud ? "隐藏图传" : "机载图传"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(v => !v)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-medium"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#F4A261]" />
+              {drawerOpen ? "收起面板" : "展开面板"}
+            </button>
+          </div>
         </header>
 
-        {/* Full-Bleed CesiumJS 3D Viewport + Collapsible Right Control Drawer */}
         <div className="flex-1 flex min-h-0 relative">
-          <div className="flex-1 min-w-0 p-2">
+          <div className="flex-1 min-w-0 p-2 relative">
             <SlopeCesiumScene
               spec={workspace.geometrySpec}
               slopeNo={slope.slopeNo}
@@ -1091,6 +1695,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
               flightProgress={flightProgress}
               isFlying={flightStatus === "FLYING" || flightStatus === "RTH"}
               safeBufferM={safeObstacleBufferM}
+              pointCloudPoints={pointCloudPoints}
               theme="field"
               className="h-full"
               onCustomMeshLoaded={label => {
@@ -1098,20 +1703,37 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                 toast.success(`已挂载实景三维模型：${label}`);
               }}
             />
+
+            {showLiveVideoHud && (
+              <LiveVideoHud
+                protocol={streamProtocol}
+                whepUrl={whepPlayUrl}
+                hlsUrl={hlsPlayUrl}
+                rtspUrl={rtspPushUrl}
+                slopeNo={slope.slopeNo}
+                droneName={selectedDrone.name}
+                gimbalPitchDeg={currentWp?.wgs.gimbalPitch ?? -45}
+                altitudeM={currentWp?.wgs.altM ?? 24}
+                standoffM={currentWp?.standoffActualM ?? standoffDistM}
+                flightProgress={flightProgress}
+                isFlying={flightStatus === "FLYING"}
+                rtkMountpoint={ntripMountpoint}
+                onClose={() => setShowLiveVideoHud(false)}
+              />
+            )}
           </div>
 
           {drawerOpen && (
-            <aside className="w-[360px] max-w-[92vw] shrink-0 h-full overflow-hidden">
+            <aside className="w-[370px] max-w-[92vw] shrink-0 h-full overflow-hidden">
               {renderControlPanel()}
             </aside>
           )}
         </div>
 
-        {/* Bottom Touch-Friendly RC Plus / Tablet Command Bar */}
         <footer className="shrink-0 px-3 sm:px-5 py-2.5 bg-[#0E1B2A] border-t border-slate-700/80 flex flex-wrap items-center justify-between gap-2 z-20">
           <div className="flex items-center gap-2 text-xs font-mono text-slate-300">
             <span>进度 {Math.round(flightProgress * 100)}%</span>
-            <div className="w-28 sm:w-44 h-2 rounded-full bg-slate-800 overflow-hidden">
+            <div className="w-28 sm:w-40 h-2 rounded-full bg-slate-800 overflow-hidden">
               <div
                 className="h-full bg-gradient-to-r from-[#D96B27] to-emerald-400 transition-all"
                 style={{ width: `${Math.round(flightProgress * 100)}%` }}
@@ -1119,8 +1741,8 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
             </div>
             {currentWp && (
               <span className="hidden md:inline text-sky-300">
-                目标: {currentWp.vectorCode} · 俯仰 {currentWp.wgs.gimbalPitch}° · GSD{" "}
-                {currentWp.gsdCmPx}cm/px
+                {currentWp.vectorCode} · 俯仰 {currentWp.wgs.gimbalPitch}° · GSD {currentWp.gsdCmPx}
+                cm/px
               </span>
             )}
           </div>
@@ -1202,31 +1824,34 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
         {[
           {
             step: "01",
-            title: "Cesium 实景三维模型",
-            desc: "WGS84 地球 · 支持 CSDI 3D Tiles 与本地 GLB",
-            metric: `${slope.slopeNo} (${slope.latitude.toFixed(4)}°N)`,
+            title: "Cesium 实景三维与点云",
+            desc: "支持 3D Tiles、GLB 与真实 .las/.ply 点云分割",
+            metric:
+              pointCloudReport
+                ? `点云 ${pointCloudReport.totalPointsParsed.toLocaleString()} 点`
+                : `${slope.slopeNo} (${slope.latitude.toFixed(4)}°N)`,
             icon: Cpu,
           },
           {
             step: "02",
-            title: "三维排水目标自动识别",
-            desc: "自动分割水渠/阶梯槽/集水井/孔口并导出矢量",
-            metric: `${vectors.filter(v => v.enabled).length} 组启用 · GeoJSON/KML`,
+            title: "三维排水目标矢量提取",
+            desc: "水渠/阶梯槽/集水井/孔口 · 导出 GeoJSON/KML",
+            metric: `${vectors.filter(v => v.enabled).length} 组启用 · 含表面外法向`,
             icon: Layers,
           },
           {
             step: "03",
-            title: "法向偏置避障航线规划",
-            desc: "沿三维表面法向量自动反算姿态、俯仰与 GSD",
+            title: "法向偏置避障自动航线",
+            desc: "反算姿态俯仰与 GSD · 输出大疆 WPML .kmz",
             metric: `${previewWaypoints.length} 航点 · ${previewStats?.avgGsdCmPx ?? "--"} cm/px`,
             icon: Route,
           },
           {
             step: "04",
-            title: "大疆实飞控制与 App 端",
-            desc: "独立 Web/PWA 终端 + DJI MSDK v5 原生 App",
-            metric: `${flightStatus} · ${Math.round(flightProgress * 100)}%`,
-            icon: Radio,
+            title: "SatRef RTK 与实时图传",
+            desc: "香港地政总署 NTRIP + WebRTC/RTSP + MSDK v5",
+            metric: `${ntripMountpoint} · ${streamProtocol === "simulated_hud" ? "OSD 演练" : streamProtocol}`,
+            icon: Satellite,
           },
         ].map(card => {
           const Icon = card.icon;
@@ -1253,10 +1878,10 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
         })}
       </div>
 
-      {/* Main Split: CesiumJS 3D Globe (Left 8 cols) + Control Panel (Right 4 cols) */}
+      {/* Main Split: CesiumJS 3D Globe + PiP Video HUD (Left 8 cols) + Control Panel (Right 4 cols) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
         <div className="xl:col-span-8 flex flex-col gap-3">
-          <div className="h-[580px]">
+          <div className="h-[580px] relative">
             <SlopeCesiumScene
               spec={workspace.geometrySpec}
               slopeNo={slope.slopeNo}
@@ -1269,6 +1894,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
               flightProgress={flightProgress}
               isFlying={flightStatus === "FLYING" || flightStatus === "RTH"}
               safeBufferM={safeObstacleBufferM}
+              pointCloudPoints={pointCloudPoints}
               theme="portal"
               className="h-full"
               onCustomMeshLoaded={label => {
@@ -1276,13 +1902,31 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                 toast.success(`已挂载实景三维模型：${label}`);
               }}
             />
+
+            {showLiveVideoHud && (
+              <LiveVideoHud
+                protocol={streamProtocol}
+                whepUrl={whepPlayUrl}
+                hlsUrl={hlsPlayUrl}
+                rtspUrl={rtspPushUrl}
+                slopeNo={slope.slopeNo}
+                droneName={selectedDrone.name}
+                gimbalPitchDeg={currentWp?.wgs.gimbalPitch ?? -45}
+                altitudeM={currentWp?.wgs.altM ?? 24}
+                standoffM={currentWp?.standoffActualM ?? standoffDistM}
+                flightProgress={flightProgress}
+                isFlying={flightStatus === "FLYING"}
+                rtkMountpoint={ntripMountpoint}
+                onClose={() => setShowLiveVideoHud(false)}
+              />
+            )}
           </div>
 
-          {/* Live Telemetry & Simulation Strip underneath Cesium Viewport */}
+          {/* Live Telemetry, Video HUD Toggle & Simulation Strip */}
           <div className="bg-[#0E1B2A] text-slate-100 rounded-lg border border-[#1D324A] p-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
               <span className="inline-flex items-center gap-1.5 text-emerald-400">
-                <Satellite className="w-3.5 h-3.5" /> RTK FIX
+                <Satellite className="w-3.5 h-3.5" /> {ntripMountpoint}
               </span>
               <span className="text-slate-300">
                 状态: <strong className="text-[#F4A261]">{flightStatus}</strong>
@@ -1299,6 +1943,18 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
             </div>
 
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowLiveVideoHud(v => !v)}
+                className={`px-2.5 py-1.5 rounded text-xs font-medium inline-flex items-center gap-1 border ${
+                  showLiveVideoHud
+                    ? "bg-sky-600 border-sky-400 text-white"
+                    : "bg-slate-800 hover:bg-slate-700 border-slate-600 text-sky-300"
+                }`}
+              >
+                <Video className="w-3.5 h-3.5" />
+                {showLiveVideoHud ? "关闭图传" : "机载图传 HUD"}
+              </button>
               <button
                 type="button"
                 onClick={() =>

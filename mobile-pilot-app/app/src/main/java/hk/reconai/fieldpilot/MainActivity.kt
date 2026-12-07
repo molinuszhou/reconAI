@@ -16,7 +16,9 @@ import dji.v5.manager.SDKManager
 import dji.v5.manager.interfaces.SDKManagerCallback
 import hk.reconai.fieldpilot.data.ReconAiApiClient
 import hk.reconai.fieldpilot.data.TelemetryPayload
+import hk.reconai.fieldpilot.dji.DjiLiveStreamManager
 import hk.reconai.fieldpilot.dji.DjiWaypointMissionManager
+import hk.reconai.fieldpilot.dji.SatRefRtkManager
 import hk.reconai.fieldpilot.ui.FieldPilotScreen
 import kotlinx.coroutines.launch
 import java.io.File
@@ -32,8 +34,9 @@ class MainActivity : ComponentActivity() {
 
     private val apiClient by lazy { ReconAiApiClient(BuildConfig.RECON_AI_BASE_URL) }
     private val djiManager by lazy { DjiWaypointMissionManager() }
+    private val satRefManager by lazy { SatRefRtkManager() }
+    private val liveStreamManager by lazy { DjiLiveStreamManager() }
 
-    // Default demo mission & slope IDs (can be dynamically updated via JS bridge or QR scan)
     private var activeSlopeId = 1
     private var activeMissionId = 1
 
@@ -44,8 +47,46 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val telemetry by djiManager.telemetry.collectAsState()
+            val satRefState by satRefManager.state.collectAsState()
+            val streamStatus by liveStreamManager.status.collectAsState()
+
             FieldPilotScreen(
                 telemetry = telemetry,
+                satRefState = satRefState,
+                streamStatus = streamStatus,
+                liveStreamManager = liveStreamManager,
+                onConnectSatRef = {
+                    lifecycleScope.launch {
+                        apiClient.fetchActiveRtkConfig()
+                            .onSuccess { cfg ->
+                                satRefManager.applyAndStartSatRefNtrip(cfg) { _, msg ->
+                                    runOnUiThread { toast(msg) }
+                                }
+                            }
+                            .onFailure { err ->
+                                toast("拉取 SatRef 配置失败: ${err.message}")
+                            }
+                    }
+                },
+                onToggleLivePush = {
+                    if (liveStreamManager.status.value.isPushing) {
+                        liveStreamManager.stopLivePush { _, msg ->
+                            runOnUiThread { toast(msg) }
+                        }
+                    } else {
+                        lifecycleScope.launch {
+                            apiClient.fetchLiveStreamConfig()
+                                .onSuccess { cfg ->
+                                    liveStreamManager.startLivePush(cfg) { _, msg ->
+                                        runOnUiThread { toast(msg) }
+                                    }
+                                }
+                                .onFailure { err ->
+                                    toast("拉取推流配置失败: ${err.message}")
+                                }
+                        }
+                    }
+                },
                 onPreflightCheck = {
                     val (_, msg) = djiManager.runPreflightCheck()
                     toast(msg)
@@ -129,6 +170,7 @@ class MainActivity : ComponentActivity() {
 
     private fun syncLog(command: String, notes: String) {
         val t = djiManager.telemetry.value
+        val sat = satRefManager.state.value
         lifecycleScope.launch {
             apiClient.reportFlightCommand(
                 missionId = activeMissionId,
@@ -139,7 +181,7 @@ class MainActivity : ComponentActivity() {
                     altM = t.altitudeM,
                     speedMs = t.groundSpeedMs,
                     batteryPct = t.batteryPercent,
-                    rtkStatus = if (t.rtkFixed) "RTK_FIX" else "GNSS",
+                    rtkStatus = if (t.rtkFixed || sat.connected) "SatRef:${sat.mountpoint}" else "GNSS",
                     waypointIdx = t.currentWaypointIndex,
                     photosCaptured = 0
                 ),

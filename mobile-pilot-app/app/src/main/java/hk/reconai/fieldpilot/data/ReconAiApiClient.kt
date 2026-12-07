@@ -1,5 +1,7 @@
 package hk.reconai.fieldpilot.data
 
+import hk.reconai.fieldpilot.dji.LiveStreamConfig
+import hk.reconai.fieldpilot.dji.SatRefRtkConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -113,6 +115,52 @@ class ReconAiApiClient(private val baseUrl: String) {
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) error("HTTP ${resp.code} syncing flight command")
+            }
+        }
+    }
+
+    /** Fetch persistent Hong Kong LandsD SatRef NTRIP RTK config from Recon AI backend */
+    suspend fun fetchActiveRtkConfig(): Result<SatRefRtkConfig> = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/rtk/config")
+                .get()
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("HTTP ${resp.code} fetching SatRef RTK config")
+                val obj = JSONObject(resp.body?.string() ?: error("Empty RTK config"))
+                SatRefRtkConfig(
+                    enabled = obj.optBoolean("enabled", true),
+                    host = obj.optString("host", "rtk.geodetic.gov.hk"),
+                    port = obj.optInt("port", 2101),
+                    mountpoint = obj.optString("mountpoint", "HKSC_RTCM32"),
+                    username = obj.optString("username", ""),
+                    password = obj.optString("password", ""),
+                    coordinateSystem = obj.optString("coordinateSystem", "WGS84 / HK1980 Grid"),
+                    hkpdGeoidOffsetM = obj.optDouble("hkpdGeoidOffsetM", -2.18)
+                )
+            }
+        }
+    }
+
+    /** Fetch live video stream push/play configuration (WebRTC WHEP / RTSP / RTMP) */
+    suspend fun fetchLiveStreamConfig(): Result<LiveStreamConfig> = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/stream/config")
+                .get()
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("HTTP ${resp.code} fetching stream config")
+                val obj = JSONObject(resp.body?.string() ?: error("Empty stream config"))
+                LiveStreamConfig(
+                    protocol = obj.optString("protocol", "rtsp_mediamtx"),
+                    whepPlayUrl = obj.optString("whepPlayUrl", ""),
+                    rtspPushUrl = obj.optString("rtspPushUrl", ""),
+                    rtmpPushUrl = obj.optString("rtmpPushUrl", ""),
+                    hlsPlayUrl = obj.optString("hlsPlayUrl", ""),
+                    videoQuality = obj.optString("videoQuality", "fhd_1080p")
+                )
             }
         }
     }

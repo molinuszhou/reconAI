@@ -3,6 +3,7 @@ import express from "express";
 import { createServer } from "http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
+import { registerStorageProxy } from "./storageProxy";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
@@ -15,6 +16,8 @@ import {
   extractSlope3dVectors,
   type VectorFeatureClass,
 } from "../services/slope3dVector";
+import { generateSampleSlopePly } from "../services/pointCloudAnalyzer";
+import { HK_SATREF_STATIONS } from "../services/satrefNtrip";
 import { DEFECT_CATEGORIES } from "../../shared/reconai";
 
 async function startServer() {
@@ -116,6 +119,73 @@ async function startServer() {
     } catch (err) {
       console.error("[KML Export] Failed:", err);
       res.status(500).json({ error: "Failed to export 3D KML" });
+    }
+  });
+
+  // Direct download: Realistic benchmark HK slope ASCII .ply point cloud for immediate testing
+  app.get("/api/slopes/:id/sample-pointcloud.ply", async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        res.status(400).json({ error: "Invalid slope ID" });
+        return;
+      }
+      const slope = await db.getSlopeById(id);
+      if (!slope) {
+        res.status(404).json({ error: "Slope not found" });
+        return;
+      }
+      const plyText = generateSampleSlopePly(slope);
+      res.setHeader("Content-Type", "application/octet-stream");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="ReconAI_LiDAR_${slope.slopeNo.replace(/[^A-Za-z0-9]/g, "_")}.ply"`
+      );
+      res.send(plyText);
+    } catch (err) {
+      console.error("[Sample PLY Export] Failed:", err);
+      res.status(500).json({ error: "Failed to generate sample PLY point cloud" });
+    }
+  });
+
+  // Android MSDK v5 & DJI Pilot 2 live SatRef NTRIP RTK config sync endpoint
+  app.get("/api/rtk/config", async (_req, res) => {
+    try {
+      const cfg = await db.getOrCreateFieldLinkConfig("default");
+      res.json({
+        enabled: cfg.ntripEnabled,
+        host: cfg.ntripHost,
+        port: cfg.ntripPort,
+        mountpoint: cfg.ntripMountpoint,
+        username: cfg.ntripUsername,
+        password: cfg.ntripPassword,
+        coordinateSystem: cfg.coordinateSystem,
+        hkpdGeoidOffsetM: cfg.hkpdGeoidOffsetM,
+        stations: HK_SATREF_STATIONS,
+        updatedAt: cfg.updatedAt,
+      });
+    } catch (err) {
+      console.error("[RTK Config] Failed:", err);
+      res.status(500).json({ error: "Failed to load SatRef RTK config" });
+    }
+  });
+
+  // Android MSDK v5 & WebRTC/RTSP live video stream config sync endpoint
+  app.get("/api/stream/config", async (_req, res) => {
+    try {
+      const cfg = await db.getOrCreateFieldLinkConfig("default");
+      res.json({
+        protocol: cfg.streamProtocol,
+        whepPlayUrl: cfg.whepPlayUrl,
+        rtspPushUrl: cfg.rtspPushUrl,
+        rtmpPushUrl: cfg.rtmpPushUrl,
+        hlsPlayUrl: cfg.hlsPlayUrl,
+        videoQuality: cfg.videoQuality,
+        updatedAt: cfg.updatedAt,
+      });
+    } catch (err) {
+      console.error("[Stream Config] Failed:", err);
+      res.status(500).json({ error: "Failed to load stream config" });
     }
   });
 
@@ -303,6 +373,7 @@ async function startServer() {
   });
 
   registerOAuthRoutes(app);
+  registerStorageProxy(app);
   app.use(
     "/api/trpc",
     createExpressMiddleware({

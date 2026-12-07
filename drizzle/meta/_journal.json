@@ -22,6 +22,13 @@
       "when": 1796663043142,
       "tag": "0002_curious_wind_dancer",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1796664456922,
+      "tag": "0003_past_omega_red",
+      "breakpoints": true
     }
   ]
 }

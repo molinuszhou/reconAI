@@ -13,6 +13,15 @@ import {
   planMissionFrom3dVectors,
   type VectorFeatureClass,
 } from "./services/slope3dVector";
+import {
+  analyzeSlopePointCloud,
+  generateSampleSlopePly,
+} from "./services/pointCloudAnalyzer";
+import {
+  HK_SATREF_STATIONS,
+  probeNtripCaster,
+  rankStationsForSlope,
+} from "./services/satrefNtrip";
 import { runTwoStageVisualAnalysis } from "./services/visionAnalyzer";
 import { storagePutPublic } from "./storage";
 import {
@@ -1246,6 +1255,206 @@ export const appRouter = router({
         });
         return log;
       }),
+
+    // Real .las / .ply point cloud upload & geometric drainage feature segmentation
+    analyzePointCloud: publicProcedure
+      .input(
+        z.object({
+          slopeId: z.number(),
+          filename: z.string().min(1).max(200),
+          fileBase64: z.string().min(16),
+          targetClasses: z
+            .array(
+              z.enum([
+                "crest_u_channel",
+                "berm_u_channel",
+                "stepped_channel",
+                "toe_channel",
+                "catchpit",
+                "weephole_array",
+              ])
+            )
+            .min(1),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const slope = await db.getSlopeById(input.slopeId);
+        if (!slope) throw new Error("Slope not found");
+        const cleanBase64 = input.fileBase64.includes(",")
+          ? input.fileBase64.split(",").pop()!
+          : input.fileBase64;
+        const buffer = Buffer.from(cleanBase64, "base64");
+        const result = analyzeSlopePointCloud(slope, input.filename, buffer, input.targetClasses);
+        const savedVectors = await db.replaceSlope3dVectors(slope.id, result.vectorsToSave);
+
+        await db.createAuditLog({
+          entityType: "mission",
+          entityId: slope.id,
+          action: "POINTCLOUD_GEOM_SEGMENTED",
+          actorName: "三维点云几何分割引擎",
+          actorRole: "LiDAR / 实景建模分析",
+          modelVersion: `Recon3D-PointCloud-${result.format}`,
+          afterJson: {
+            filename: result.filename,
+            totalPointsParsed: result.totalPointsParsed,
+            estimatedSlopeAngleDeg: result.estimatedSlopeAngleDeg,
+            extractedVectors: savedVectors.length,
+          },
+          notes: result.summaryNotes,
+        });
+
+        return {
+          ...result,
+          savedVectors,
+        };
+      }),
+
+    // One-click real ASCII PLY benchmark point cloud generation + parsing + geometric segmentation
+    runSamplePointCloud: publicProcedure
+      .input(
+        z.object({
+          slopeId: z.number(),
+          targetClasses: z
+            .array(
+              z.enum([
+                "crest_u_channel",
+                "berm_u_channel",
+                "stepped_channel",
+                "toe_channel",
+                "catchpit",
+                "weephole_array",
+              ])
+            )
+            .min(1),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const slope = await db.getSlopeById(input.slopeId);
+        if (!slope) throw new Error("Slope not found");
+        const plyText = generateSampleSlopePly(slope);
+        const filename = `DJI_L2_${slope.slopeNo.replace(/[^A-Za-z0-9]/g, "_")}_Sample.ply`;
+        const result = analyzeSlopePointCloud(
+          slope,
+          filename,
+          Buffer.from(plyText, "utf8"),
+          input.targetClasses
+        );
+        const savedVectors = await db.replaceSlope3dVectors(slope.id, result.vectorsToSave);
+
+        await db.createAuditLog({
+          entityType: "mission",
+          entityId: slope.id,
+          action: "POINTCLOUD_SAMPLE_SEGMENTED",
+          actorName: "三维点云几何分割引擎",
+          actorRole: "示范点云实测",
+          modelVersion: "Recon3D-PointCloud-ply_ascii",
+          afterJson: {
+            filename,
+            totalPointsParsed: result.totalPointsParsed,
+            extractedVectors: savedVectors.length,
+          },
+          notes: result.summaryNotes,
+        });
+
+        return {
+          ...result,
+          savedVectors,
+        };
+      }),
+
+    // HK SatRef NTRIP RTK + Live Video Stream Configuration + Ranked Nearest CORS Stations
+    fieldLinkConfig: publicProcedure
+      .input(z.object({ slopeId: z.number().optional() }).optional())
+      .query(async ({ input }) => {
+        const config = await db.getOrCreateFieldLinkConfig("default");
+        const slope = input?.slopeId ? await db.getSlopeById(input.slopeId) : null;
+        const rankedStations = slope
+          ? rankStationsForSlope(slope)
+          : HK_SATREF_STATIONS.map(s => ({ ...s, distanceKm: 0 }));
+
+        // DJI Cloud API v2 live_start_push reference payload
+        const djiLiveStartPushPayload = {
+          tid: `live-${Date.now()}`,
+          bid: `recon-live-${slope?.id ?? 1}`,
+          timestamp: Date.now(),
+          method: "live_start_push",
+          data: {
+            url_type: config.streamProtocol === "rtsp_mediamtx" ? 1 : 4, // 1=RTMP, 4=WebRTC/WHIP
+            url:
+              config.streamProtocol === "rtsp_mediamtx"
+                ? config.rtmpPushUrl
+                : config.whepPlayUrl.replace("/whep", "/whip"),
+            video_id: "89-0-0/normal-0",
+            video_quality:
+              config.videoQuality === "fhd_1080p"
+                ? 4
+                : config.videoQuality === "hd_720p"
+                  ? 3
+                  : config.videoQuality === "smooth"
+                    ? 1
+                    : 0,
+          },
+        };
+
+        return {
+          config,
+          rankedStations,
+          recommendedStation: rankedStations[0] ?? null,
+          djiLiveStartPushPayload,
+        };
+      }),
+
+    updateFieldLinkConfig: publicProcedure
+      .input(
+        z.object({
+          ntripEnabled: z.boolean().optional(),
+          ntripHost: z.string().min(1).max(160).optional(),
+          ntripPort: z.number().int().min(1).max(65535).optional(),
+          ntripMountpoint: z.string().min(1).max(80).optional(),
+          ntripUsername: z.string().max(120).optional(),
+          ntripPassword: z.string().max(120).optional(),
+          coordinateSystem: z.string().max(64).optional(),
+          hkpdGeoidOffsetM: z.number().min(-20).max(20).optional(),
+          streamProtocol: z
+            .enum(["simulated_hud", "webrtc_whep", "hls_http", "rtsp_mediamtx"])
+            .optional(),
+          whepPlayUrl: z.string().max(255).optional(),
+          rtspPushUrl: z.string().max(255).optional(),
+          rtmpPushUrl: z.string().max(255).optional(),
+          hlsPlayUrl: z.string().max(255).optional(),
+          videoQuality: z.enum(["adaptive", "smooth", "hd_720p", "fhd_1080p"]).optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const updated = await db.updateFieldLinkConfig(input, "default");
+        await db.createAuditLog({
+          entityType: "mission",
+          entityId: 0,
+          action: "FIELD_LINK_CONFIG_UPDATED",
+          actorName: "飞控系统管理员",
+          actorRole: "外业通信配置",
+          modelVersion: "SatRef-NTRIP+WebRTC",
+          afterJson: {
+            ntripHost: updated.ntripHost,
+            ntripMountpoint: updated.ntripMountpoint,
+            streamProtocol: updated.streamProtocol,
+          },
+          notes: `已保存香港 SatRef NTRIP (${updated.ntripMountpoint}) 与实时图传 (${updated.streamProtocol}) 配置`,
+        });
+        return updated;
+      }),
+
+    testNtripConnection: publicProcedure
+      .input(
+        z.object({
+          host: z.string().min(1).max(160),
+          port: z.number().int().min(1).max(65535),
+          mountpoint: z.string().min(1).max(80),
+          username: z.string().optional(),
+          password: z.string().optional(),
+        })
+      )
+      .mutation(async ({ input }) => probeNtripCaster(input)),
   }),
 });
 

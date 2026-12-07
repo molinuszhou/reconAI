@@ -411,3 +411,45 @@ export const flightControlLogs = mysqlTable("flightControlLogs", {
 
 export type FlightControlLog = typeof flightControlLogs.$inferSelect;
 export type InsertFlightControlLog = typeof flightControlLogs.$inferInsert;
+
+export const fieldLinkConfigs = mysqlTable("fieldLinkConfigs", {
+  id: int("id").autoincrement().primaryKey(),
+  configKey: varchar("configKey", { length: 64 }).notNull().unique(),
+  // HK SatRef NTRIP RTK Configuration
+  ntripEnabled: boolean("ntripEnabled").default(true).notNull(),
+  ntripHost: varchar("ntripHost", { length: 160 }).default("rtk.geodetic.gov.hk").notNull(),
+  ntripPort: int("ntripPort").default(2101).notNull(),
+  ntripMountpoint: varchar("ntripMountpoint", { length: 80 }).default("HKSC_RTCM32").notNull(),
+  ntripUsername: varchar("ntripUsername", { length: 120 }).default("satref_pilot_demo").notNull(),
+  ntripPassword: varchar("ntripPassword", { length: 120 }).default("").notNull(),
+  coordinateSystem: varchar("coordinateSystem", { length: 64 }).default("WGS84 / HK1980 Grid").notNull(),
+  hkpdGeoidOffsetM: double("hkpdGeoidOffsetM").default(-2.18).notNull(),
+  // Live Video Stream Overlay Configuration (WebRTC WHEP / RTSP / RTMP / HLS)
+  streamProtocol: mysqlEnum("streamProtocol", [
+    "simulated_hud",
+    "webrtc_whep",
+    "hls_http",
+    "rtsp_mediamtx",
+  ])
+    .default("simulated_hud")
+    .notNull(),
+  whepPlayUrl: varchar("whepPlayUrl", { length: 255 })
+    .default("http://127.0.0.1:8889/dji-m4e/whep")
+    .notNull(),
+  rtspPushUrl: varchar("rtspPushUrl", { length: 255 })
+    .default("rtsp://192.168.1.100:8554/dji-m4e")
+    .notNull(),
+  rtmpPushUrl: varchar("rtmpPushUrl", { length: 255 })
+    .default("rtmp://192.168.1.100:1935/live/dji-m4e")
+    .notNull(),
+  hlsPlayUrl: varchar("hlsPlayUrl", { length: 255 })
+    .default("https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8")
+    .notNull(),
+  videoQuality: mysqlEnum("videoQuality", ["adaptive", "smooth", "hd_720p", "fhd_1080p"])
+    .default("fhd_1080p")
+    .notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type FieldLinkConfig = typeof fieldLinkConfigs.$inferSelect;
+export type InsertFieldLinkConfig = typeof fieldLinkConfigs.$inferInsert;
