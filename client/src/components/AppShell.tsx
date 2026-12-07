@@ -10,6 +10,8 @@ import {
   Database,
   GitCompareArrows,
   ShieldAlert,
+  Radar,
+  ExternalLink,
   Menu,
   X,
 } from "lucide-react";
@@ -20,6 +22,7 @@ const LOGO_URL =
 const NAV_ITEMS = [
   { path: "/", label: "总览与试点看板", sub: "Portfolio", icon: LayoutDashboard },
   { path: "/slopes", label: "香港斜坡台账", sub: "CEDD Register", icon: Mountain },
+  { path: "/flight-control", label: "三维自动航线飞控", sub: "Cesium 3D · Pilot", icon: Radar },
   { path: "/missions", label: "大疆航线与 WPML", sub: "DJI Flight", icon: Plane },
   { path: "/inspections", label: "巡检与 AI 分析", sub: "2-Stage Vision", icon: ScanEye },
   { path: "/review", label: "人工复核工作台", sub: "RGE Review", icon: ClipboardCheck },
@@ -107,6 +110,13 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
             仅限 5 类外部可见排水缺陷筛查与草案记录；不可观测项标注{" "}
             <span className="font-mono text-white">Not Observable</span>，不替代 RGE 工程师维护巡检。
           </p>
+          <Link
+            href="/field-pilot"
+            className="mt-1 w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded bg-[#D96B27]/20 hover:bg-[#D96B27]/30 text-[#F4A261] border border-[#D96B27]/40 text-[11px] font-medium transition-colors"
+          >
+            <ExternalLink className="w-3 h-3" />
+            <span>独立全屏飞控端 (Field Pilot)</span>
+          </Link>
           <div className="pt-1 border-t border-[#223A54] flex items-center justify-between text-[10px] font-mono text-slate-400">
             <span>DJI Enterprise WPML</span>
             <span className="text-emerald-400">● 形态一就绪</span>

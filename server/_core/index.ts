@@ -9,6 +9,12 @@ import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import * as db from "../db";
 import { generateDjiKmzBuffer } from "../services/djiWpml";
+import {
+  build3dGeoJson,
+  build3dKml,
+  extractSlope3dVectors,
+  type VectorFeatureClass,
+} from "../services/slope3dVector";
 import { DEFECT_CATEGORIES } from "../../shared/reconai";
 
 async function startServer() {
@@ -23,6 +29,96 @@ async function startServer() {
   });
 
   // Direct download: Real DJI Enterprise WPML `.kmz` package (importable in DJI Pilot 2 / FlightHub 2)
+  // Direct download: Extracted 3D Slope Target Vectors as RFC 7946 3D GeoJSON
+  app.get("/api/slopes/:id/vectors/geojson", async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        res.status(400).json({ error: "Invalid slope ID" });
+        return;
+      }
+      const slope = await db.getSlopeById(id);
+      if (!slope) {
+        res.status(404).json({ error: "Slope not found" });
+        return;
+      }
+      let vectors = await db.listSlope3dVectors(id);
+      if (vectors.length === 0) {
+        const defaults: VectorFeatureClass[] = [
+          "crest_u_channel",
+          "berm_u_channel",
+          "stepped_channel",
+          "toe_channel",
+          "catchpit",
+          "weephole_array",
+        ];
+        vectors = await db.replaceSlope3dVectors(
+          id,
+          extractSlope3dVectors(
+            slope,
+            defaults,
+            `HK_CSDI_3D_${slope.slopeNo.replace(/[^A-Za-z0-9]/g, "_")}.3dtiles`
+          )
+        );
+      }
+      const geojson = build3dGeoJson(slope, vectors);
+      res.setHeader("Content-Type", "application/geo+json; charset=utf-8");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="ReconAI_3DVectors_${slope.slopeNo.replace(/[^A-Za-z0-9]/g, "_")}.geojson"`
+      );
+      res.send(JSON.stringify(geojson, null, 2));
+    } catch (err) {
+      console.error("[GeoJSON Export] Failed:", err);
+      res.status(500).json({ error: "Failed to export 3D GeoJSON" });
+    }
+  });
+
+  // Direct download: Extracted 3D Slope Target Vectors as 3D KML
+  app.get("/api/slopes/:id/vectors/kml", async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        res.status(400).json({ error: "Invalid slope ID" });
+        return;
+      }
+      const slope = await db.getSlopeById(id);
+      if (!slope) {
+        res.status(404).json({ error: "Slope not found" });
+        return;
+      }
+      let vectors = await db.listSlope3dVectors(id);
+      if (vectors.length === 0) {
+        const defaults: VectorFeatureClass[] = [
+          "crest_u_channel",
+          "berm_u_channel",
+          "stepped_channel",
+          "toe_channel",
+          "catchpit",
+          "weephole_array",
+        ];
+        vectors = await db.replaceSlope3dVectors(
+          id,
+          extractSlope3dVectors(
+            slope,
+            defaults,
+            `HK_CSDI_3D_${slope.slopeNo.replace(/[^A-Za-z0-9]/g, "_")}.3dtiles`
+          )
+        );
+      }
+      const kml = build3dKml(slope, vectors);
+      res.setHeader("Content-Type", "application/vnd.google-earth.kml+xml; charset=utf-8");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="ReconAI_3DVectors_${slope.slopeNo.replace(/[^A-Za-z0-9]/g, "_")}.kml"`
+      );
+      res.send(kml);
+    } catch (err) {
+      console.error("[KML Export] Failed:", err);
+      res.status(500).json({ error: "Failed to export 3D KML" });
+    }
+  });
+
   app.get("/api/missions/:id/kmz", async (req, res) => {
     try {
       const id = Number(req.params.id);

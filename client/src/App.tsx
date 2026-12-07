@@ -15,6 +15,8 @@ const ReviewWorkbench = lazy(() => import("./pages/ReviewWorkbench"));
 const Reports = lazy(() => import("./pages/Reports"));
 const Datasets = lazy(() => import("./pages/Datasets"));
 const Compare = lazy(() => import("./pages/Compare"));
+const FlightControl = lazy(() => import("./pages/FlightControl"));
+const FieldPilot = lazy(() => import("./pages/FieldPilot"));
 
 function PageLoader() {
   return (
@@ -31,6 +33,8 @@ function Router() {
         <Route path="/" component={Dashboard} />
         <Route path="/slopes" component={Slopes} />
         <Route path="/missions" component={Missions} />
+        <Route path="/flight-control" component={FlightControl} />
+        <Route path="/field-pilot" component={FieldPilot} />
         <Route path="/inspections" component={Inspections} />
         <Route path="/inspections/:id" component={InspectionDetail} />
         <Route path="/review" component={ReviewWorkbench} />

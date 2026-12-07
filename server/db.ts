@@ -4,18 +4,22 @@ import mysql from "mysql2/promise";
 import {
   auditLogs,
   findings,
+  flightControlLogs,
   InsertAuditLog,
   InsertFinding,
+  InsertFlightControlLog,
   InsertInspection,
   InsertInspectionImage,
   InsertMission,
   InsertReportExport,
   InsertSlope,
+  InsertSlope3dVector,
   InsertUser,
   inspectionImages,
   inspections,
   missions,
   reportExports,
+  slope3dVectors,
   slopes,
   users,
 } from "../drizzle/schema";
@@ -320,4 +324,55 @@ export async function createReportExport(data: InsertReportExport) {
   const db = await requireDb();
   const [res] = await db.insert(reportExports).values(data);
   return Number(res.insertId);
+}
+
+// --- 3D Reality Mesh Vectors ---
+export async function listSlope3dVectors(slopeId: number) {
+  const db = await requireDb();
+  return db
+    .select()
+    .from(slope3dVectors)
+    .where(eq(slope3dVectors.slopeId, slopeId))
+    .orderBy(slope3dVectors.id);
+}
+
+export async function replaceSlope3dVectors(slopeId: number, rows: InsertSlope3dVector[]) {
+  const db = await requireDb();
+  await db.delete(slope3dVectors).where(eq(slope3dVectors.slopeId, slopeId));
+  if (rows.length > 0) {
+    await db.insert(slope3dVectors).values(rows);
+  }
+  return listSlope3dVectors(slopeId);
+}
+
+export async function toggleSlope3dVector(id: number, enabled: boolean) {
+  const db = await requireDb();
+  await db.update(slope3dVectors).set({ enabled }).where(eq(slope3dVectors.id, id));
+  const rows = await db.select().from(slope3dVectors).where(eq(slope3dVectors.id, id)).limit(1);
+  return rows[0] ?? null;
+}
+
+// --- Field Flight Control Logs ---
+export async function listFlightControlLogs(slopeId?: number, limit = 40) {
+  const db = await requireDb();
+  if (slopeId) {
+    return db
+      .select()
+      .from(flightControlLogs)
+      .where(eq(flightControlLogs.slopeId, slopeId))
+      .orderBy(desc(flightControlLogs.createdAt))
+      .limit(limit);
+  }
+  return db.select().from(flightControlLogs).orderBy(desc(flightControlLogs.createdAt)).limit(limit);
+}
+
+export async function createFlightControlLog(data: InsertFlightControlLog) {
+  const db = await requireDb();
+  const [res] = await db.insert(flightControlLogs).values(data);
+  const rows = await db
+    .select()
+    .from(flightControlLogs)
+    .where(eq(flightControlLogs.id, Number(res.insertId)))
+    .limit(1);
+  return rows[0] ?? null;
 }

@@ -15,6 +15,13 @@
       "when": 1796661120079,
       "tag": "0001_uneven_lizard",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1796663043142,
+      "tag": "0002_curious_wind_dancer",
+      "breakpoints": true
     }
   ]
 }

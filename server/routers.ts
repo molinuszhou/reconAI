@@ -6,6 +6,13 @@ import { publicProcedure, router } from "./_core/trpc";
 import * as db from "./db";
 import { ensureSeedData } from "./seed";
 import { buildDjiWpmlXml, computeSlopeMissionPlan } from "./services/djiWpml";
+import {
+  buildDjiCloudApiPayloads,
+  extractSlope3dVectors,
+  getSlopeGeometrySpec,
+  planMissionFrom3dVectors,
+  type VectorFeatureClass,
+} from "./services/slope3dVector";
 import { runTwoStageVisualAnalysis } from "./services/visionAnalyzer";
 import { storagePutPublic } from "./storage";
 import {
@@ -979,6 +986,265 @@ export const appRouter = router({
           targetFindingsCount: targetFindings.filter(f => f.reviewStatus !== "rejected_fp").length,
           deltas,
         };
+      }),
+  }),
+
+  // 9. 3D Reality Mesh Target Extraction, 3D Vector Auto-Routing & DJI Field Flight Control
+  flightControl: router({
+    workspace: publicProcedure
+      .input(z.object({ slopeId: z.number().optional() }).optional())
+      .query(async ({ input }) => {
+        await autoSeedOnce();
+        const allSlopes = await db.listSlopes();
+        const slope =
+          (input?.slopeId ? allSlopes.find(s => s.id === input.slopeId) : allSlopes[0]) ??
+          allSlopes[0];
+        if (!slope) {
+          return {
+            slopes: [],
+            slope: null,
+            geometrySpec: null,
+            vectors: [],
+            missions: [],
+            flightLogs: [],
+          };
+        }
+
+        let vectors = await db.listSlope3dVectors(slope.id);
+        // Auto-extract initial 3D vectors for demo readiness on first visit to a slope
+        if (vectors.length === 0) {
+          const defaults: VectorFeatureClass[] = [
+            "crest_u_channel",
+            "berm_u_channel",
+            "stepped_channel",
+            "toe_channel",
+            "catchpit",
+            "weephole_array",
+          ];
+          const extracted = extractSlope3dVectors(
+            slope,
+            defaults,
+            `HK_CSDI_3D_${slope.slopeNo.replace(/[^A-Za-z0-9]/g, "_")}.glb`
+          );
+          vectors = await db.replaceSlope3dVectors(slope.id, extracted);
+        }
+
+        const [slopeMissions, logs] = await Promise.all([
+          db.listMissions(slope.id),
+          db.listFlightControlLogs(slope.id, 30),
+        ]);
+
+        return {
+          slopes: allSlopes,
+          slope,
+          geometrySpec: getSlopeGeometrySpec(slope),
+          vectors,
+          missions: slopeMissions,
+          flightLogs: logs,
+        };
+      }),
+
+    extractVectors: publicProcedure
+      .input(
+        z.object({
+          slopeId: z.number(),
+          sourceMeshName: z.string().min(1).max(160),
+          targetClasses: z
+            .array(
+              z.enum([
+                "crest_u_channel",
+                "berm_u_channel",
+                "stepped_channel",
+                "toe_channel",
+                "catchpit",
+                "weephole_array",
+              ])
+            )
+            .min(1),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const slope = await db.getSlopeById(input.slopeId);
+        if (!slope) throw new Error("Slope not found");
+        const extracted = extractSlope3dVectors(slope, input.targetClasses, input.sourceMeshName);
+        const saved = await db.replaceSlope3dVectors(slope.id, extracted);
+        await db.createAuditLog({
+          entityType: "mission",
+          entityId: slope.id,
+          action: "MESH_3D_VECTOR_EXTRACTED",
+          actorName: "三维目标提取引擎",
+          actorRole: "实景三维自动识别",
+          modelVersion: "Recon3D-MeshSeg-v1.5",
+          afterJson: {
+            slopeNo: slope.slopeNo,
+            mesh: input.sourceMeshName,
+            vectorCount: saved.length,
+            classes: input.targetClasses,
+          },
+          notes: `从实景三维模型 ${input.sourceMeshName} 自动提取 ${saved.length} 组三维排水目标矢量`,
+        });
+        return saved;
+      }),
+
+    toggleVector: publicProcedure
+      .input(z.object({ vectorId: z.number(), enabled: z.boolean() }))
+      .mutation(async ({ input }) => db.toggleSlope3dVector(input.vectorId, input.enabled)),
+
+    previewAutoRoute: publicProcedure
+      .input(
+        z.object({
+          slopeId: z.number(),
+          droneModel: z.string(),
+          payloadModel: z.string(),
+          standoffDistM: z.number().min(5).max(40),
+          sampleDensity: z.enum(["standard", "high", "ultra"]),
+          safeObstacleBufferM: z.number().min(4).max(20),
+          flightSpeedMs: z.number().min(1).max(10),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const slope = await db.getSlopeById(input.slopeId);
+        if (!slope) throw new Error("Slope not found");
+        const vectors = await db.listSlope3dVectors(slope.id);
+        return planMissionFrom3dVectors(slope, vectors, input);
+      }),
+
+    generateAutoMission: publicProcedure
+      .input(
+        z.object({
+          slopeId: z.number(),
+          name: z.string().min(2).max(200),
+          droneModel: z.string(),
+          payloadModel: z.string(),
+          standoffDistM: z.number().min(5).max(40),
+          sampleDensity: z.enum(["standard", "high", "ultra"]),
+          safeObstacleBufferM: z.number().min(4).max(20),
+          flightSpeedMs: z.number().min(1).max(10),
+          cadPermissionRef: z.string().optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const slope = await db.getSlopeById(input.slopeId);
+        if (!slope) throw new Error("Slope not found");
+        const vectors = await db.listSlope3dVectors(slope.id);
+        const plan = planMissionFrom3dVectors(slope, vectors, input);
+        if (plan.waypointsWpml.length === 0) {
+          throw new Error("请至少启用一个三维排水目标矢量后再生成航线");
+        }
+
+        const droneProfile =
+          DJI_ENTERPRISE_DRONES.find(d => d.id === input.droneModel) ?? DJI_ENTERPRISE_DRONES[1];
+        const code = `VEC3D-${slope.slopeNo.replace(/[^A-Za-z0-9]/g, "")}-${Date.now().toString().slice(-4)}`;
+        const avgPitch = Math.round(
+          plan.waypointsWpml.reduce((s, w) => s + w.gimbalPitch, 0) / plan.waypointsWpml.length
+        );
+
+        const created = await db.createMission({
+          slopeId: slope.id,
+          missionCode: code,
+          name: input.name,
+          templateType: "drainage_focused",
+          deliveryFormat: droneProfile.deliveryFormat,
+          droneModel: input.droneModel,
+          payloadModel: input.payloadModel,
+          standoffDistM: input.standoffDistM,
+          flightSpeedMs: input.flightSpeedMs,
+          frontOverlapPct: input.sampleDensity === "ultra" ? 85 : input.sampleDensity === "high" ? 80 : 75,
+          sideOverlapPct: 75,
+          gimbalPitchDeg: avgPitch,
+          gsdCmPx: plan.avgGsdCmPx,
+          estimatedDurationMin: plan.estimatedDurationMin,
+          waypointCount: plan.waypointsWpml.length,
+          clearanceChecked: plan.clearanceChecked,
+          cadPermissionRef: input.cadPermissionRef || "CAD-FIELD-3D-PENDING",
+          cadComplianceStatus: plan.cadComplianceStatus,
+          waypointsJson: plan.waypointsWpml,
+          status: "simulated",
+        });
+
+        if (created) {
+          await db.createAuditLog({
+            entityType: "mission",
+            entityId: created.id,
+            action: "AUTO_3D_VECTOR_MISSION_CREATED",
+            actorName: "现场自动航线引擎",
+            actorRole: "3D法向贴近规划",
+            modelVersion: "Recon3D-AutoPlanner-WPML1.0.2",
+            afterJson: {
+              missionCode: code,
+              waypoints: plan.waypointsWpml.length,
+              avgGsdCmPx: plan.avgGsdCmPx,
+              totalPathLengthM: plan.totalPathLengthM,
+            },
+            notes: `基于 ${vectors.filter(v => v.enabled).length} 组三维矢量目标自动反算大疆贴坡航线 ${code}`,
+          });
+        }
+        return { mission: created, plan };
+      }),
+
+    cloudApiPayload: publicProcedure
+      .input(z.object({ missionId: z.number(), gatewaySn: z.string().optional() }))
+      .query(async ({ input }) => {
+        const mission = await db.getMissionById(input.missionId);
+        if (!mission) throw new Error("Mission not found");
+        const slope = await db.getSlopeById(mission.slopeId);
+        return buildDjiCloudApiPayloads(mission, slope, input.gatewaySn);
+      }),
+
+    dispatchCommand: publicProcedure
+      .input(
+        z.object({
+          missionId: z.number(),
+          slopeId: z.number(),
+          gatewayType: z.enum([
+            "dji_pilot2_cloud_api",
+            "dji_flighthub2",
+            "dji_msdk_v5_app",
+            "field_simulator",
+          ]),
+          command: z.enum([
+            "PREFLIGHT_CHECK",
+            "FLIGHTTASK_PREPARE",
+            "FLIGHTTASK_EXECUTE",
+            "MISSION_PAUSE",
+            "MISSION_RESUME",
+            "MANUAL_TAKEOVER",
+            "RTH_TRIGGERED",
+            "MISSION_COMPLETED",
+          ]),
+          operatorName: z.string().min(1).max(80),
+          notes: z.string().optional(),
+          telemetryJson: z
+            .object({
+              altM: z.number().optional(),
+              speedMs: z.number().optional(),
+              batteryPct: z.number().optional(),
+              rtkStatus: z.string().optional(),
+              waypointIdx: z.number().optional(),
+              photosCaptured: z.number().optional(),
+            })
+            .optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const log = await db.createFlightControlLog({
+          ...input,
+          status: input.command === "RTH_TRIGGERED" ? "warning" : "ok",
+        });
+        if (input.command === "MISSION_COMPLETED") {
+          await db.updateMissionStatus(input.missionId, "flown");
+        }
+        await db.createAuditLog({
+          entityType: "mission",
+          entityId: input.missionId,
+          action: `FLIGHT_CTRL_${input.command}`,
+          actorName: input.operatorName,
+          actorRole: "现场飞控操作员",
+          modelVersion: input.gatewayType,
+          afterJson: input.telemetryJson ?? {},
+          notes: input.notes ?? `飞控指令 ${input.command} 已下发`,
+        });
+        return log;
       }),
   }),
 });

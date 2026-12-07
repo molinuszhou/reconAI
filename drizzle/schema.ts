@@ -332,3 +332,82 @@ export const reportExports = mysqlTable("reportExports", {
 
 export type ReportExport = typeof reportExports.$inferSelect;
 export type InsertReportExport = typeof reportExports.$inferInsert;
+
+export interface VectorPoint3D {
+  /** Local ENU coordinates in meters relative to slope toe center (X=East/Along, Y=Up/Elevation, Z=Forward/Outward) */
+  x: number;
+  y: number;
+  z: number;
+  /** Outward surface normal unit vector in local ENU */
+  nx: number;
+  ny: number;
+  nz: number;
+  /** Georeferenced WGS84 coordinates */
+  lng: number;
+  lat: number;
+  altM: number;
+}
+
+export const slope3dVectors = mysqlTable("slope3dVectors", {
+  id: int("id").autoincrement().primaryKey(),
+  slopeId: int("slopeId").notNull(),
+  vectorCode: varchar("vectorCode", { length: 64 }).notNull(),
+  name: varchar("name", { length: 160 }).notNull(),
+  featureClass: mysqlEnum("featureClass", [
+    "crest_u_channel",
+    "berm_u_channel",
+    "stepped_channel",
+    "toe_channel",
+    "catchpit",
+    "weephole_array",
+  ]).notNull(),
+  geometryType: mysqlEnum("geometryType", ["LineStringZ", "PolygonZ", "MultiPointZ"]).notNull(),
+  sourceMeshName: varchar("sourceMeshName", { length: 160 }).notNull(),
+  confidence: double("confidence").notNull(),
+  enabled: boolean("enabled").default(true).notNull(),
+  lengthOrAreaM: double("lengthOrAreaM").default(0).notNull(),
+  pointCount: int("pointCount").default(0).notNull(),
+  pointsJson: json("pointsJson").$type<VectorPoint3D[]>().notNull(),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type Slope3dVector = typeof slope3dVectors.$inferSelect;
+export type InsertSlope3dVector = typeof slope3dVectors.$inferInsert;
+
+export const flightControlLogs = mysqlTable("flightControlLogs", {
+  id: int("id").autoincrement().primaryKey(),
+  missionId: int("missionId").notNull(),
+  slopeId: int("slopeId").notNull(),
+  gatewayType: mysqlEnum("gatewayType", [
+    "dji_pilot2_cloud_api",
+    "dji_flighthub2",
+    "dji_msdk_v5_app",
+    "field_simulator",
+  ]).notNull(),
+  command: mysqlEnum("command", [
+    "PREFLIGHT_CHECK",
+    "FLIGHTTASK_PREPARE",
+    "FLIGHTTASK_EXECUTE",
+    "MISSION_PAUSE",
+    "MISSION_RESUME",
+    "MANUAL_TAKEOVER",
+    "RTH_TRIGGERED",
+    "MISSION_COMPLETED",
+  ]).notNull(),
+  status: mysqlEnum("status", ["ok", "warning", "blocked"]).default("ok").notNull(),
+  telemetryJson: json("telemetryJson").$type<{
+    altM?: number;
+    speedMs?: number;
+    batteryPct?: number;
+    rtkStatus?: string;
+    waypointIdx?: number;
+    photosCaptured?: number;
+  }>(),
+  operatorName: varchar("operatorName", { length: 80 }).notNull(),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type FlightControlLog = typeof flightControlLogs.$inferSelect;
+export type InsertFlightControlLog = typeof flightControlLogs.$inferInsert;

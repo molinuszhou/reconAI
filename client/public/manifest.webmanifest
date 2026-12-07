@@ -1,0 +1,18 @@
+{
+  "name": "Recon AI Field Pilot — 实景三维自动航线与大疆飞控端",
+  "short_name": "Recon Field Pilot",
+  "description": "面向香港边坡巡检现场的大疆行业机实景三维矢量识别、法向偏置自动航线与飞控终端",
+  "start_url": "/field-pilot",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#09131F",
+  "theme_color": "#0E1B2A",
+  "icons": [
+    {
+      "src": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663822151156/xgFRHHTTugAnihXP.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
