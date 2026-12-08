@@ -44,3 +44,12 @@
   - **服务端真实 `.las / .ply` 点云解析与几何分割（`server/services/pointCloudAnalyzer.ts`）**：支持解析二进制/ASCII `.ply` 与标准 ASPRS `.las` 点云，自动拟合坡面法向与高程带，几何分割 6 类排水目标三维矢量，并通过 CesiumJS `PointPrimitiveCollection` 实时叠加渲染上传点云；提供 `/api/slopes/:id/sample-pointcloud.ply` 示范点云下载。
   - **香港地政总署 SatRef NTRIP RTK 配置与诊断（`server/services/satrefNtrip.ts` + `fieldLinkConfigs` 表）**：内置香港 6 个核心 SatRef CORS 基准站（`HKSC` / `HKQT` / `HKST` / `HKSL` / `HKFN` / `HKVRS`）并按当前斜坡经纬度自动计算最近距离推荐，支持实时 TCP/NTRIP 握手探测与 `/api/rtk/config` 持久化同步。
   - **实时视频图传叠加（WebRTC WHEP / RTSP→MediaMTX / HLS / 机载 OSD+AI框演练）与 Android MSDK v5 同步升级**：在 `/flight-control` 与 `/field-pilot` 新增可缩放画中画图传叠加组件 `LiveVideoHud.tsx`，并在 `mobile-pilot-app/` 新增 `SatRefRtkManager.kt` 与 `DjiLiveStreamManager.kt`（原生 FPV Surface 画中画 + RTSP/RTMP 推流 + SatRef 一键直连，不编译 APK）。
+
+- [x] **11. 香港政府多底图自由切换（保留原有底图）与香港 SatRef / 内地千寻双地 RTK 预设**
+  - 在 `SlopeCesiumScene.tsx` 扩展为 5 种底图自由切换（`港政航拍`、`港政矢量`、`Esri 卫星`、`暗色`、`OSM`），支持独立开关香港地政总署中文路名/地标注记层，并内置香港 CSDI 官方 3D Visualisation Map（`tileset.json`）快速接入向导。
+  - 校准香港 SatRef 官方主机 `www.geodetic.gov.hk:2101`（`VRS32G`），并内置香港 SatRef 与内地千寻 FindCM（`8002 WGS84` / `8003 CGCS2000` / `8001 ITRF2008`）4 套一键切换预设，同步至 Web 端与 Android MSDK v5 客户端。
+
+- [x] **12. Python 第一阶段视觉检测推理微服务 + 标准化 YOLO11 / COCO 训练数据闭环导出**
+  - **独立 Python Stage-1 视觉检测微服务（`cv-detector-service/`）**：基于 FastAPI + OpenCV/NumPy + Ultralytics YOLO11 热插拔架构（默认端口 `8100`），冷启动即运行真实像素级多光谱排水缺陷检测（拉普拉斯清晰度分、曝光评估、超绿植被分割、泥沙淤积聚簇、黑帽线性裂缝、暗孔圆度检测与杂物边缘熵），放入自训 `weights/recon_drainage_yolo11.pt` 后零代码切换神经网络推理。
+  - **真两阶段流水线与实时视频帧检测**：升级 `visionAnalyzer.ts` 自动串联 Stage-1 像素候选框/质检指标 → Stage-2 受限 VLM 核验与 Geoguide 5 合规证据撰写；升级 `LiveVideoHud.tsx` 接入 `/api/cv/detect-frame`，对 FPV 演练帧与 WebRTC/HLS 实时视频流运行真实毫秒级 Stage-1 检测框叠加。
+  - **复核数据一键导出 YOLO11 `.zip` 与 MS COCO 1.0 `.json`（`server/services/datasetExporter.ts`）**：支持从「开源数据集中心」与「人工复核工作台」一键导出含 `data.yaml`、`images/train|val`、`labels/train|val/*.txt`、误报困难负样本（Hard Negatives 空白标签）与 `train_yolo11.py` 训练脚本的标准数据集包，形成现场巡检→复核→训练→热更新的完整数据飞轮。

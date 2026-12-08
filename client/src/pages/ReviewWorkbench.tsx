@@ -16,6 +16,8 @@ import {
   ShieldCheck,
   Clock,
   Save,
+  FileArchive,
+  FileJson,
 } from "lucide-react";
 
 type ReviewStatusVal = "confirmed" | "modified" | "rejected_fp" | "not_observable";
@@ -134,9 +136,27 @@ export default function ReviewWorkbench() {
               </button>
             ))}
           </div>
-          <span className="text-[11px] text-[#526275]">
-            所有复核修改自动记录模型版本、原 AI 分类、复核人角色与时间戳
-          </span>
+          <div className="text-[11px] text-[#526275] flex flex-wrap items-center gap-2">
+              <span>复核即沉淀训练集：</span>
+              <a
+                href="/api/datasets/export/yolo11.zip?scope=human_verified_only&hardNegatives=1&bundleImages=1"
+                download
+                onClick={() => toast.success("正在导出已人工复核的 YOLO11 训练集 (.zip)...")}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0E1B2A] text-white hover:bg-[#1B314C] font-medium"
+              >
+                <FileArchive className="w-3.5 h-3.5 text-[#F4A261]" />
+                导出 YOLO11 (.zip)
+              </a>
+              <a
+                href="/api/datasets/export/coco.json?scope=human_verified_only&hardNegatives=1"
+                download
+                onClick={() => toast.success("正在导出已人工复核的 MS COCO 1.0 (.json)...")}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#0D7A7A] text-[#0D7A7A] bg-[#EFF7F7] hover:bg-[#E0F2F2] font-medium"
+              >
+                <FileJson className="w-3.5 h-3.5" />
+                导出 COCO (.json)
+              </a>
+          </div>
         </div>
 
         {/* 3-Pane Review Layout */}

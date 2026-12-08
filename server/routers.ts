@@ -25,6 +25,12 @@ import {
 import { runTwoStageVisualAnalysis } from "./services/visionAnalyzer";
 import { storagePutPublic } from "./storage";
 import {
+  getTrainingCorpusStats,
+  TRAINABLE_CLASSES,
+} from "./services/datasetExporter";
+import { getStage1Health, runStage1Detect } from "./services/cvStage1Client";
+import { storageGetSignedUrl } from "./storage";
+import {
   CURATED_SAMPLE_IMAGES,
   DEFECT_CATEGORIES,
   DJI_ENTERPRISE_DRONES,
@@ -861,12 +867,19 @@ export const appRouter = router({
   datasets: router({
     overview: publicProcedure.query(async () => {
       await autoSeedOnce();
-      const allInspections = await db.listInspections();
-      const allSlopes = await db.listSlopes();
+      const [allInspections, allSlopes, trainingStats, stage1Health] = await Promise.all([
+        db.listInspections(),
+        db.listSlopes(),
+        getTrainingCorpusStats(),
+        getStage1Health(),
+      ]);
       return {
         catalog: PUBLIC_DATASETS_CATALOG,
         curatedSamples: CURATED_SAMPLE_IMAGES,
         categories: Object.values(DEFECT_CATEGORIES),
+        trainableClasses: TRAINABLE_CLASSES,
+        trainingStats,
+        stage1Health,
         availableInspections: allInspections.map(i => ({
           id: i.id,
           batchCode: i.batchCode,
@@ -875,6 +888,40 @@ export const appRouter = router({
         })),
       };
     }),
+    stage1Health: publicProcedure.query(async () => {
+      return getStage1Health();
+    }),
+    trainingExportStats: publicProcedure.query(async () => {
+      await autoSeedOnce();
+      return getTrainingCorpusStats();
+    }),
+    testStage1Sample: publicProcedure
+      .input(z.object({ sampleId: z.string().optional() }).optional())
+      .mutation(async ({ input }) => {
+        const sample =
+          CURATED_SAMPLE_IMAGES.find(s => s.id === input?.sampleId) ?? CURATED_SAMPLE_IMAGES[0];
+        let resolvedUrl = sample.imageUrl;
+        if (resolvedUrl.startsWith("/manus-storage/")) {
+          resolvedUrl = await storageGetSignedUrl(
+            resolvedUrl.replace(/^\/manus-storage\//, ""),
+            300
+          );
+        }
+        const result = await runStage1Detect({
+          imageUrl: resolvedUrl,
+          confThreshold: 0.4,
+          maxDetections: 6,
+          fastFrame: false,
+        });
+        if (!result) {
+          throw new Error("Stage-1 Python CV 检测微服务未响应（请检查 8100 端口服务状态）");
+        }
+        return {
+          sampleTitle: sample.title,
+          sampleImageUrl: sample.imageUrl,
+          result,
+        };
+      }),
   }),
 
   // 8. Multi-Visit Longitudinal Change Comparison

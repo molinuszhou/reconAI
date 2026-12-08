@@ -1,8 +1,9 @@
 import { invokeLLM } from "../_core/llm";
 import { storageGetSignedUrl } from "../storage";
+import { runStage1Detect } from "./cvStage1Client";
 import type { DefectCategoryKey } from "../../shared/reconai";
 
-export const RECON_MODEL_VERSION = "recon-det-v1.5-mvp + gemini-3.8-flash-vlm";
+export const RECON_MODEL_VERSION = "stage1:opencv-cv-v1.5 + stage2:gemini-3.8-flash-vlm";
 
 export interface AnalyzedFindingItem {
   aiCategory: DefectCategoryKey;
@@ -203,6 +204,29 @@ export async function runTwoStageVisualAnalysis(params: {
   try {
     const fetchableUrl = await resolveFetchableImageUrl(params.imageUrl, params.storageKey);
 
+    // === STAGE 1: Call Python CV Detection Microservice (YOLO11 weights or OpenCV Multi-Spectral Engine) ===
+    const stage1 = await runStage1Detect({
+      imageUrl: fetchableUrl,
+      confThreshold: 0.36,
+      maxDetections: 6,
+      fastFrame: false,
+    });
+
+    const stage1ContextBlock = stage1
+      ? `\nSTAGE-1 PYTHON CV DETECTOR OUTPUT (${stage1.engine}, ${stage1.inference_ms}ms, ${stage1.image_width}x${stage1.image_height}px):\n` +
+        `- Measured Laplacian Sharpness Score: ${stage1.blur_score}/100 | Exposure: ${stage1.exposure_status} | Quality Flag: ${stage1.quality_flag}\n` +
+        `- Candidate Bounding Boxes (normalized 0..1000):\n` +
+        (stage1.detections.length > 0
+          ? stage1.detections
+              .map(
+                (d, idx) =>
+                  `  #${idx + 1}: category=${d.category}, conf=${d.confidence}, bbox={x:${d.bbox.x},y:${d.bbox.y},w:${d.bbox.w},h:${d.bbox.h}}, signal="${d.pixel_signal}"`
+              )
+              .join("\n")
+          : "  (No high-confidence pixel candidates detected by Stage-1; visually inspect photo carefully.)") +
+        `\nAs Stage-2 VLM Verifier: validate or refine Stage-1 bounding boxes, reject false positives, add any visibly missed defects among the 5 classes, and write evidence-linked bilingual descriptions.`
+      : `\n(Stage-1 Python CV microservice offline; perform direct visual localization + Stage-2 evidence-linked verification.)`;
+
     const systemPrompt = `You are Recon AI MVP v1.5 Two-Stage Drainage Visual Inspection Engine for Hong Kong man-made slopes (aligned with CEDD Geoguide 5 good practice).
 STRICT COMPLIANCE BOUNDARY:
 1. You may ONLY classify externally visible observations into these 5 MVP drainage categories plus 'not_observable':
@@ -218,7 +242,8 @@ STRICT COMPLIANCE BOUNDARY:
 5. Set escalationRequired=true ONLY when visible severe cracking, structural breakage, or major blockage warrants human escalation review under Geoguide 5 Section 3.1.5 (still explicitly framed as a visual flag for human review, NOT an engineering diagnosis).`;
 
     const userPrompt = `Inspect this drone/field slope drainage photograph from Hong Kong Slope ${params.slopeNo}, Zone: ${zoneInfo.label}, File: ${params.fileName}.
-Perform Stage 1 bounding-box localization and Stage 2 constrained evidence-linked description in Simplified Chinese. Output strictly matching the JSON schema.`;
+Perform Stage-2 verification and constrained evidence-linked description in Simplified Chinese.${stage1ContextBlock}
+Output strictly matching the JSON schema.`;
 
     const res = await invokeLLM({
       model: "gemini-3.8-flash",
@@ -339,19 +364,36 @@ Perform Stage 1 bounding-box localization and Stage 2 constrained evidence-linke
       });
     }
 
-    return {
-      modelVersion: RECON_MODEL_VERSION,
-      qualityFlag: ["pass", "warn_blur", "warn_exposure", "warn_occlusion"].includes(
-        parsed.qualityFlag
-      )
-        ? parsed.qualityFlag
-        : "pass",
-      blurScore: Number.isFinite(parsed.blurScore)
-        ? Number(Math.max(0, Math.min(100, parsed.blurScore)).toFixed(1))
-        : 0,
-      exposureStatus: ["ok", "underexposed", "overexposed"].includes(parsed.exposureStatus)
+    const resolvedBlurScore =
+      stage1 && Number.isFinite(stage1.blur_score)
+        ? stage1.blur_score
+        : Number.isFinite(parsed.blurScore)
+          ? Number(Math.max(0, Math.min(100, parsed.blurScore)).toFixed(1))
+          : 0;
+
+    const resolvedExposure =
+      stage1?.exposure_status ??
+      (["ok", "underexposed", "overexposed"].includes(parsed.exposureStatus)
         ? parsed.exposureStatus
-        : "ok",
+        : "ok");
+
+    const resolvedQualityFlag =
+      parsed.qualityFlag === "warn_occlusion"
+        ? "warn_occlusion"
+        : stage1?.quality_flag ??
+          (["pass", "warn_blur", "warn_exposure", "warn_occlusion"].includes(parsed.qualityFlag)
+            ? parsed.qualityFlag
+            : "pass");
+
+    const activeModelVersion = stage1
+      ? `stage1:${stage1.engine} (${stage1.inference_ms}ms) + stage2:gemini-3.8-flash-vlm`
+      : "stage1:offline-fallback + stage2:gemini-3.8-flash-vlm";
+
+    return {
+      modelVersion: activeModelVersion,
+      qualityFlag: resolvedQualityFlag,
+      blurScore: resolvedBlurScore,
+      exposureStatus: resolvedExposure,
       vlmSummary: parsed.vlmSummary,
       vlmLimitations: parsed.vlmLimitations,
       findings: clampedFindings,

@@ -19,6 +19,13 @@ import {
 import { generateSampleSlopePly } from "../services/pointCloudAnalyzer";
 import { HK_SATREF_STATIONS, RTK_PROVIDER_PRESETS } from "../services/satrefNtrip";
 import { DEFECT_CATEGORIES } from "../../shared/reconai";
+import {
+  buildCocoDatasetJson,
+  buildYolo11ZipBuffer,
+  type ExportScope,
+} from "../services/datasetExporter";
+import { getStage1Health, runStage1Detect } from "../services/cvStage1Client";
+import { storageGetSignedUrl } from "../storage";
 
 async function startServer() {
   const app = express();
@@ -187,6 +194,119 @@ async function startServer() {
     } catch (err) {
       console.error("[Stream Config] Failed:", err);
       res.status(500).json({ error: "Failed to load stream config" });
+    }
+  });
+
+  // Stage-1 Python CV Microservice health & live frame detection proxy (used by LiveVideoHud & Datasets page)
+  app.get("/api/cv/health", async (_req, res) => {
+    const health = await getStage1Health();
+    res.json(health);
+  });
+
+  app.post("/api/cv/detect-frame", async (req, res) => {
+    try {
+      const { imageBase64, imageUrl, confThreshold, maxDetections } = req.body ?? {};
+      let resolvedUrl: string | undefined =
+        typeof imageUrl === "string" && imageUrl.trim() ? imageUrl.trim() : undefined;
+      if (resolvedUrl && resolvedUrl.startsWith("/manus-storage/")) {
+        const key = resolvedUrl.replace(/^\/manus-storage\//, "");
+        resolvedUrl = await storageGetSignedUrl(key, 300);
+      }
+      const result = await runStage1Detect({
+        imageBase64: typeof imageBase64 === "string" ? imageBase64 : undefined,
+        imageUrl: resolvedUrl,
+        confThreshold: typeof confThreshold === "number" ? confThreshold : 0.42,
+        maxDetections: typeof maxDetections === "number" ? maxDetections : 5,
+        fastFrame: true,
+      });
+      if (!result) {
+        res.status(503).json({
+          online: false,
+          error: "Stage-1 Python CV microservice unavailable",
+        });
+        return;
+      }
+      res.json({ online: true, ...result });
+    } catch (err) {
+      console.error("[CV Frame Detect] Failed:", err);
+      res.status(500).json({ online: false, error: "Frame detection failed" });
+    }
+  });
+
+  // Direct download: Standard Ultralytics YOLO11 / YOLOv8 Training Package (.zip)
+  app.get("/api/datasets/export/yolo11.zip", async (req, res) => {
+    try {
+      const scope: ExportScope =
+        req.query.scope === "include_pending_ai" ? "include_pending_ai" : "human_verified_only";
+      const includeHardNegatives = req.query.hardNegatives !== "0";
+      const bundleImages = req.query.bundleImages !== "0";
+      const valRatio = Number(req.query.valRatio ?? 0.2);
+
+      const { buffer, summary } = await buildYolo11ZipBuffer({
+        scope,
+        includeHardNegatives,
+        valSplitRatio: Number.isFinite(valRatio) ? valRatio : 0.2,
+        bundleImages,
+      });
+
+      await db.createAuditLog({
+        entityType: "report",
+        entityId: 0,
+        action: "TRAINING_DATASET_EXPORT_YOLO11",
+        actorName: "算法工程师 / 复核管理员",
+        actorRole: "数据闭环导出",
+        modelVersion: "reconai.yolo11.export.v1.5",
+        afterJson: summary,
+        notes: `导出 YOLO11 训练集 ZIP（scope=${scope}，图片 ${summary.totalImages} 张，标注框 ${summary.totalBoxes} 个）`,
+      });
+
+      const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+      res.setHeader("Content-Type", "application/zip");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="ReconAI_YOLO11_Dataset_${scope}_${stamp}.zip"`
+      );
+      res.send(buffer);
+    } catch (err) {
+      console.error("[YOLO11 Export] Failed:", err);
+      res.status(500).json({ error: "Failed to export YOLO11 dataset zip" });
+    }
+  });
+
+  // Direct download: Standard MS COCO 1.0 JSON Annotation Dataset
+  app.get("/api/datasets/export/coco.json", async (req, res) => {
+    try {
+      const scope: ExportScope =
+        req.query.scope === "include_pending_ai" ? "include_pending_ai" : "human_verified_only";
+      const includeHardNegatives = req.query.hardNegatives !== "0";
+
+      const coco = await buildCocoDatasetJson({ scope, includeHardNegatives });
+
+      await db.createAuditLog({
+        entityType: "report",
+        entityId: 0,
+        action: "TRAINING_DATASET_EXPORT_COCO",
+        actorName: "算法工程师 / 复核管理员",
+        actorRole: "数据闭环导出",
+        modelVersion: "reconai.coco10.export.v1.5",
+        afterJson: {
+          scope,
+          images: coco.images.length,
+          annotations: coco.annotations.length,
+        },
+        notes: `导出 MS COCO 1.0 训练集 JSON（scope=${scope}，图片 ${coco.images.length} 张，标注 ${coco.annotations.length} 个）`,
+      });
+
+      const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="ReconAI_COCO10_Dataset_${scope}_${stamp}.json"`
+      );
+      res.send(JSON.stringify(coco, null, 2));
+    } catch (err) {
+      console.error("[COCO Export] Failed:", err);
+      res.status(500).json({ error: "Failed to export COCO dataset json" });
     }
   });
 
