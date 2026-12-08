@@ -140,9 +140,9 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
 
   // SatRef NTRIP RTK & Live Video Stream form state (synced with MySQL fieldLinkConfigs)
   const [ntripEnabled, setNtripEnabled] = useState(true);
-  const [ntripHost, setNtripHost] = useState("rtk.geodetic.gov.hk");
+  const [ntripHost, setNtripHost] = useState("www.geodetic.gov.hk");
   const [ntripPort, setNtripPort] = useState(2101);
-  const [ntripMountpoint, setNtripMountpoint] = useState("HKSC_RTCM32");
+  const [ntripMountpoint, setNtripMountpoint] = useState("VRS32G");
   const [ntripUsername, setNtripUsername] = useState("satref_pilot_demo");
   const [ntripPassword, setNtripPassword] = useState("");
   const [coordinateSystem, setCoordinateSystem] = useState("WGS84 / HK1980 Grid");
@@ -1306,7 +1306,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
               <div className="flex items-center justify-between">
                 <span className="font-semibold flex items-center gap-1.5">
                   <Satellite className="w-4 h-4 text-emerald-500" />
-                  香港地政总署 SatRef-RTK (NTRIP)
+                  网络 RTK 差分服务（香港 SatRef / 内地千寻）
                 </span>
                 <label className="inline-flex items-center gap-1 text-[11px] cursor-pointer">
                   <input
@@ -1319,22 +1319,101 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                 </label>
               </div>
               <p className="text-[10px] opacity-80 leading-relaxed">
-                配置香港地政总署免费公开的 <strong>SatRef CORS 连续运行参考站</strong> 差分流，一键同步至大疆 Pilot 2 与配套 Android MSDK v5 App（`GET /api/rtk/config`），实现贴坡厘米级定位。
+                香港作业推荐使用地政总署免费的 <strong>SatRef (www.geodetic.gov.hk:2101 / VRS32G)</strong>，内地作业可一键切换至<strong>千寻知寸 FindCM</strong>；保存后自动通过 <code className="font-mono">/api/rtk/config</code> 同步至大疆 Pilot 2 与 Android App。
               </p>
+
+              {/* Dual-Region RTK Provider One-Click Presets */}
+              <div className="space-y-1">
+                <div className="text-[10px] font-semibold opacity-80">服务商一键预设：</div>
+                <div className="grid grid-cols-2 gap-1">
+                  {[
+                    {
+                      id: "satref",
+                      title: "香港 SatRef (免费)",
+                      sub: "VRS32G · HK80/全星座",
+                      host: "www.geodetic.gov.hk",
+                      port: 2101,
+                      mount: "VRS32G",
+                      crs: "WGS84 / HK1980 Grid",
+                      geoid: -2.18,
+                    },
+                    {
+                      id: "qx_wgs84",
+                      title: "千寻 FindCM (WGS84)",
+                      sub: "8002 端口 · 大疆通用",
+                      host: "rtk.ntrip.qxwz.com",
+                      port: 8002,
+                      mount: "AUTO",
+                      crs: "WGS84 Ellipsoidal",
+                      geoid: 0,
+                    },
+                    {
+                      id: "qx_cgcs",
+                      title: "千寻 FindCM (CGCS2000)",
+                      sub: "8003 端口 · 内地国标",
+                      host: "rtk.ntrip.qxwz.com",
+                      port: 8003,
+                      mount: "AUTO",
+                      crs: "CGCS2000 (China)",
+                      geoid: 0,
+                    },
+                    {
+                      id: "qx_itrf",
+                      title: "千寻 FindCM (ITRF2008)",
+                      sub: "8001 端口 · 2016.0",
+                      host: "rtk.ntrip.qxwz.com",
+                      port: 8001,
+                      mount: "AUTO",
+                      crs: "ITRF2008 (2016.0)",
+                      geoid: 0,
+                    },
+                  ].map(p => {
+                    const active = ntripHost === p.host && ntripPort === p.port;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          setNtripHost(p.host);
+                          setNtripPort(p.port);
+                          setNtripMountpoint(p.mount);
+                          setCoordinateSystem(p.crs);
+                          setHkpdGeoidOffsetM(p.geoid);
+                        }}
+                        className={`p-1.5 rounded text-left border transition-colors ${
+                          active
+                            ? "bg-sky-600 text-white border-sky-400"
+                            : isStandalone
+                              ? "bg-slate-950/80 border-slate-700 text-slate-200 hover:border-sky-500/60"
+                              : "bg-white border-emerald-200 text-slate-700 hover:bg-sky-50"
+                        }`}
+                      >
+                        <div className="text-[10px] font-semibold truncate">{p.title}</div>
+                        <div className="text-[9px] opacity-80 font-mono truncate">{p.sub}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
               {/* Nearest CORS Station Recommendations */}
               <div className="space-y-1">
                 <div className="text-[10px] font-semibold opacity-80">
-                  按当前斜坡 ({slope.slopeNo}) 距离自动推荐基准站：
+                  香港 SatRef 附近参考站距离（当前斜坡 {slope.slopeNo}）：
                 </div>
                 <div className="grid grid-cols-2 gap-1">
                   {(linkConfigQuery.data?.rankedStations ?? []).slice(0, 6).map((st, i) => {
-                    const selected = ntripMountpoint === st.mountpoint;
+                    const selected =
+                      ntripHost.includes("geodetic.gov.hk") && ntripMountpoint === st.mountpoint;
                     return (
                       <button
                         key={st.code}
                         type="button"
-                        onClick={() => setNtripMountpoint(st.mountpoint)}
+                        onClick={() => {
+                          setNtripHost("www.geodetic.gov.hk");
+                          setNtripPort(2101);
+                          setNtripMountpoint(st.mountpoint);
+                        }}
                         className={`p-1.5 rounded text-left border transition-colors ${
                           selected
                             ? "bg-emerald-600 text-white border-emerald-400"
@@ -1344,7 +1423,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                         }`}
                       >
                         <div className="flex items-center justify-between font-mono text-[10px] font-semibold">
-                          <span>{st.mountpoint}</span>
+                          <span>{st.code} · {st.mountpoint}</span>
                           <span>{st.distanceKm}km</span>
                         </div>
                         <div className="text-[9px] opacity-80 truncate">
@@ -1421,7 +1500,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="text-[10px] opacity-75 block mb-0.5">SatRef 账号 (Username)</label>
+                  <label className="text-[10px] opacity-75 block mb-0.5">RTK 差分账号 (Username)</label>
                   <input
                     type="text"
                     value={ntripUsername}
@@ -1434,7 +1513,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] opacity-75 block mb-0.5">SatRef 密码 (Password)</label>
+                  <label className="text-[10px] opacity-75 block mb-0.5">RTK 差分密码 (Password)</label>
                   <input
                     type="password"
                     value={ntripPassword}
@@ -1461,7 +1540,9 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                   }`}
                 >
                   <option value="WGS84 / HK1980 Grid">WGS84 (ITRF2014) + 香港 1980 方格网映射</option>
-                  <option value="WGS84 Ellipsoidal">WGS84 椭球高 (DJI WPML 默认)</option>
+                  <option value="WGS84 Ellipsoidal">WGS84 椭球高 (DJI WPML / 千寻 8002)</option>
+                  <option value="CGCS2000 (China)">CGCS2000 国家 2000 坐标系 (千寻 8003)</option>
+                  <option value="ITRF2008 (2016.0)">ITRF2008 历元 2016.0 (千寻 8001)</option>
                   <option value="HKPD Vertical Datum">香港主水平基准 (HKPD EGM2008)</option>
                 </select>
               </div>

@@ -17,7 +17,7 @@ import {
   type VectorFeatureClass,
 } from "../services/slope3dVector";
 import { generateSampleSlopePly } from "../services/pointCloudAnalyzer";
-import { HK_SATREF_STATIONS } from "../services/satrefNtrip";
+import { HK_SATREF_STATIONS, RTK_PROVIDER_PRESETS } from "../services/satrefNtrip";
 import { DEFECT_CATEGORIES } from "../../shared/reconai";
 
 async function startServer() {
@@ -162,6 +162,7 @@ async function startServer() {
         coordinateSystem: cfg.coordinateSystem,
         hkpdGeoidOffsetM: cfg.hkpdGeoidOffsetM,
         stations: HK_SATREF_STATIONS,
+        presets: RTK_PROVIDER_PRESETS,
         updatedAt: cfg.updatedAt,
       });
     } catch (err) {

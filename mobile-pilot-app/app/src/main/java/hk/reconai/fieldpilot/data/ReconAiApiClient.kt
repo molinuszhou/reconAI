@@ -131,9 +131,9 @@ class ReconAiApiClient(private val baseUrl: String) {
                 val obj = JSONObject(resp.body?.string() ?: error("Empty RTK config"))
                 SatRefRtkConfig(
                     enabled = obj.optBoolean("enabled", true),
-                    host = obj.optString("host", "rtk.geodetic.gov.hk"),
+                    host = obj.optString("host", "www.geodetic.gov.hk"),
                     port = obj.optInt("port", 2101),
-                    mountpoint = obj.optString("mountpoint", "HKSC_RTCM32"),
+                    mountpoint = obj.optString("mountpoint", "VRS32G"),
                     username = obj.optString("username", ""),
                     password = obj.optString("password", ""),
                     coordinateSystem = obj.optString("coordinateSystem", "WGS84 / HK1980 Grid"),

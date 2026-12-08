@@ -417,9 +417,9 @@ export const fieldLinkConfigs = mysqlTable("fieldLinkConfigs", {
   configKey: varchar("configKey", { length: 64 }).notNull().unique(),
   // HK SatRef NTRIP RTK Configuration
   ntripEnabled: boolean("ntripEnabled").default(true).notNull(),
-  ntripHost: varchar("ntripHost", { length: 160 }).default("rtk.geodetic.gov.hk").notNull(),
+  ntripHost: varchar("ntripHost", { length: 160 }).default("www.geodetic.gov.hk").notNull(),
   ntripPort: int("ntripPort").default(2101).notNull(),
-  ntripMountpoint: varchar("ntripMountpoint", { length: 80 }).default("HKSC_RTCM32").notNull(),
+  ntripMountpoint: varchar("ntripMountpoint", { length: 80 }).default("VRS32G").notNull(),
   ntripUsername: varchar("ntripUsername", { length: 120 }).default("satref_pilot_demo").notNull(),
   ntripPassword: varchar("ntripPassword", { length: 120 }).default("").notNull(),
   coordinateSystem: varchar("coordinateSystem", { length: 64 }).default("WGS84 / HK1980 Grid").notNull(),

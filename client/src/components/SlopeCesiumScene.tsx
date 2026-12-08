@@ -177,7 +177,11 @@ export const SlopeCesiumScene: React.FC<SlopeCesiumSceneProps> = ({
   const customGlbRef = useRef<Cesium.Model | null>(null);
   const pointCloudCollectionRef = useRef<Cesium.PointPrimitiveCollection | null>(null);
 
-  const [basemap, setBasemap] = useState<"esri" | "hk_landsd" | "osm">("esri");
+  const [basemap, setBasemap] = useState<
+    "hk_imagery" | "hk_landsd" | "esri" | "carto_dark" | "osm"
+  >("hk_imagery");
+  const [showHkLabels, setShowHkLabels] = useState(true);
+  const [csdiApiKeyInput, setCsdiApiKeyInput] = useState("");
   const [cameraMode, setCameraMode] = useState<"orbit" | "front" | "top" | "fpv">("orbit");
   const [showSlopeMesh, setShowSlopeMesh] = useState(true);
   const [showPointCloud, setShowPointCloud] = useState(true);
@@ -395,7 +399,7 @@ export const SlopeCesiumScene: React.FC<SlopeCesiumSceneProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 2. Switch Basemap Imagery Layer (Esri Satellite / HK LandsD Topographic / OSM)
+  // 2. Switch Basemap Imagery Layer (HK LandsD Aerial / HK LandsD Vector / Esri Satellite / Dark / OSM)
   useEffect(() => {
     const viewer = viewerRef.current;
     if (!viewer || viewer.isDestroyed()) return;
@@ -403,28 +407,81 @@ export const SlopeCesiumScene: React.FC<SlopeCesiumSceneProps> = ({
     let cancelled = false;
     const applyBasemap = async () => {
       viewer.imageryLayers.removeAll(true);
+      const hkRect = Cesium.Rectangle.fromDegrees(113.81, 22.13, 114.46, 22.58);
       try {
-        if (basemap === "esri") {
+        if (basemap === "hk_imagery") {
+          // Seamless global satellite base underneath so zoomed-out / border tiles never go blank
+          try {
+            const globalBase = await Cesium.ArcGisMapServerImageryProvider.fromUrl(
+              "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer"
+            );
+            if (!cancelled && !viewer.isDestroyed()) {
+              viewer.imageryLayers.addImageryProvider(globalBase);
+            }
+          } catch {
+            // Ignore global base failure; HK overlay still loads
+          }
+          // Official Hong Kong Lands Department Imagery Map API (scoped to HK bbox z11-20 to avoid 404/rate-limit)
+          const imgProvider = new Cesium.UrlTemplateImageryProvider({
+            url: "https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/imagery/WGS84/{z}/{x}/{y}.png",
+            rectangle: hkRect,
+            minimumLevel: 11,
+            maximumLevel: 20,
+            credit: "Aerial Photograph from Lands Department, HKSAR",
+          });
+          if (!cancelled && !viewer.isDestroyed()) {
+            viewer.imageryLayers.addImageryProvider(imgProvider);
+            if (showHkLabels) {
+              const labelProvider = new Cesium.UrlTemplateImageryProvider({
+                url: "https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/label/hk/tc/WGS84/{z}/{x}/{y}.png",
+                rectangle: hkRect,
+                minimumLevel: 11,
+                maximumLevel: 19,
+              });
+              viewer.imageryLayers.addImageryProvider(labelProvider);
+            }
+          }
+        } else if (basemap === "hk_landsd") {
+          // Seamless global OSM underneath + Official HK LandsD Topographic Basemap (scoped to HK bbox z11-20)
+          if (!cancelled && !viewer.isDestroyed()) {
+            viewer.imageryLayers.addImageryProvider(
+              new Cesium.OpenStreetMapImageryProvider({ url: "https://tile.openstreetmap.org/" })
+            );
+          }
+          const baseProvider = new Cesium.UrlTemplateImageryProvider({
+            url: "https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/basemap/WGS84/{z}/{x}/{y}.png",
+            rectangle: hkRect,
+            minimumLevel: 11,
+            maximumLevel: 20,
+            credit: "Map from Lands Department, HKSAR",
+          });
+          if (!cancelled && !viewer.isDestroyed()) {
+            viewer.imageryLayers.addImageryProvider(baseProvider);
+            if (showHkLabels) {
+              const labelProvider = new Cesium.UrlTemplateImageryProvider({
+                url: "https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/label/hk/tc/WGS84/{z}/{x}/{y}.png",
+                rectangle: hkRect,
+                minimumLevel: 11,
+                maximumLevel: 19,
+              });
+              viewer.imageryLayers.addImageryProvider(labelProvider);
+            }
+          }
+        } else if (basemap === "esri") {
           const provider = await Cesium.ArcGisMapServerImageryProvider.fromUrl(
             "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer"
           );
           if (!cancelled && !viewer.isDestroyed()) {
             viewer.imageryLayers.addImageryProvider(provider);
           }
-        } else if (basemap === "hk_landsd") {
-          // Official Hong Kong Lands Department Geodata Store WGS84 Basemap + Labels
-          const baseProvider = new Cesium.UrlTemplateImageryProvider({
-            url: "https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/basemap/wgs84/{z}/{x}/{y}.png",
+        } else if (basemap === "carto_dark") {
+          const darkProvider = new Cesium.UrlTemplateImageryProvider({
+            url: "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
             maximumLevel: 19,
-            credit: "Map from Lands Department, HKSAR",
-          });
-          const labelProvider = new Cesium.UrlTemplateImageryProvider({
-            url: "https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/label/hk/tc/wgs84/{z}/{x}/{y}.png",
-            maximumLevel: 19,
+            credit: "© OpenStreetMap contributors © CARTO",
           });
           if (!cancelled && !viewer.isDestroyed()) {
-            viewer.imageryLayers.addImageryProvider(baseProvider);
-            viewer.imageryLayers.addImageryProvider(labelProvider);
+            viewer.imageryLayers.addImageryProvider(darkProvider);
           }
         } else {
           const osm = new Cesium.OpenStreetMapImageryProvider({
@@ -447,7 +504,7 @@ export const SlopeCesiumScene: React.FC<SlopeCesiumSceneProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [basemap]);
+  }, [basemap, showHkLabels]);
 
   // 3. Render Built-in Georeferenced 3D Terraced Hong Kong Slope Model anchored at exact WGS84
   useEffect(() => {
@@ -947,8 +1004,10 @@ export const SlopeCesiumScene: React.FC<SlopeCesiumSceneProps> = ({
           <div className="flex items-center bg-slate-950/90 backdrop-blur rounded border border-slate-700/80 p-0.5 text-[11px]">
             {(
               [
-                { id: "esri", label: "卫星" },
-                { id: "hk_landsd", label: "港政图" },
+                { id: "hk_imagery", label: "港政航拍" },
+                { id: "hk_landsd", label: "港政矢量" },
+                { id: "esri", label: "Esri 卫星" },
+                { id: "carto_dark", label: "暗色" },
                 { id: "osm", label: "OSM" },
               ] as const
             ).map(b => (
@@ -956,7 +1015,7 @@ export const SlopeCesiumScene: React.FC<SlopeCesiumSceneProps> = ({
                 key={b.id}
                 type="button"
                 onClick={() => setBasemap(b.id)}
-                className={`px-2 py-0.5 rounded transition-colors ${
+                className={`px-1.5 py-0.5 rounded transition-colors ${
                   basemap === b.id
                     ? "bg-sky-600 text-white font-medium"
                     : "text-slate-300 hover:text-white"
@@ -965,6 +1024,20 @@ export const SlopeCesiumScene: React.FC<SlopeCesiumSceneProps> = ({
                 {b.label}
               </button>
             ))}
+            {(basemap === "hk_imagery" || basemap === "hk_landsd") && (
+              <button
+                type="button"
+                onClick={() => setShowHkLabels(v => !v)}
+                title="开关香港地政总署中文地名注记层"
+                className={`ml-0.5 px-1.5 py-0.5 rounded border text-[10px] transition-colors ${
+                  showHkLabels
+                    ? "bg-emerald-600/30 border-emerald-400/60 text-emerald-200"
+                    : "border-slate-700 text-slate-400 hover:text-white"
+                }`}
+              >
+                注记
+              </button>
+            )}
           </div>
 
           {/* Camera view presets */}
@@ -1104,6 +1177,11 @@ export const SlopeCesiumScene: React.FC<SlopeCesiumSceneProps> = ({
         </div>
 
         <div className="pointer-events-auto flex items-center gap-2 px-2 py-0.5 rounded bg-slate-950/90 backdrop-blur border border-slate-700/80 text-[10px] font-mono text-slate-200">
+          {(basemap === "hk_imagery" || basemap === "hk_landsd") && (
+            <span className="text-emerald-300 hidden md:inline" title="Map & Aerial Photograph from Lands Department, HKSAR">
+              © HK LandsD
+            </span>
+          )}
           <span className="text-sky-400 truncate max-w-[160px] hidden xl:inline" title={activeRealityModel}>
             {activeRealityModel}
           </span>
@@ -1165,13 +1243,54 @@ export const SlopeCesiumScene: React.FC<SlopeCesiumSceneProps> = ({
               />
             </div>
 
-            <div className="text-[11px] text-slate-400 bg-slate-900/70 rounded p-2.5 border border-slate-800 space-y-1">
-              <div className="font-medium text-slate-300">香港公开实景三维源参考：</div>
-              <div>
-                • 香港地政总署 3D Photo-realistic Model (CSDI Portal)：按分幅下载 B3DM / 3D Tiles 托管后填入 URL
+            {/* Official Hong Kong CSDI / Open3Dhk 3D Tiles Quick-Fill */}
+            <div className="p-2.5 rounded bg-emerald-950/40 border border-emerald-500/40 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-emerald-300">
+                  香港政府 CSDI 全港实景 3D Tiles 一键拼接
+                </span>
+                <a
+                  href="https://portal.csdi.gov.hk/csdi-webpage/apidoc/3d-visualisation-map-api"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[10px] text-sky-300 underline hover:text-sky-200"
+                >
+                  免费申请 CSDI Key ↗
+                </a>
               </div>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={csdiApiKeyInput}
+                  onChange={e => setCsdiApiKeyInput(e.target.value)}
+                  placeholder="填入地政总署 3D API Subscription Key"
+                  className="flex-1 px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700 text-[11px] font-mono text-white placeholder:text-slate-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const keyPart = csdiApiKeyInput.trim() || "YOUR_SUBSCRIPTION_KEY";
+                    setTilesUrlInput(
+                      `https://data.map.gov.hk/api/3d-data/meshmodel/WGS84/tileset.json?key=${encodeURIComponent(keyPart)}`
+                    );
+                  }}
+                  className="px-2.5 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-medium shrink-0"
+                >
+                  填入全港 Mesh
+                </button>
+              </div>
+              <p className="text-[10px] text-slate-400">
+                地政总署开放的全港倾斜摄影实景模型为标准 WGS84 Cesium 3D Tiles，免费支持商业及非商业使用（5GB/s 共享带宽）。
+              </p>
+            </div>
+
+            <div className="text-[11px] text-slate-400 bg-slate-900/70 rounded p-2.5 border border-slate-800 space-y-1">
+              <div className="font-medium text-slate-300">其他实景三维模型接入参考：</div>
               <div>
                 • 大疆智图 DJI Terra：三维重建 → 导出 <span className="font-mono text-sky-300">B3DM / 3D Tiles</span> → 启动静态服务填入 <span className="font-mono text-sky-300">tileset.json</span>
+              </div>
+              <div>
+                • 本地单幅边坡网格：直接点击右上角「导入 GLB」加载标准 glTF 2.0 模型，无需搭建文件服务器
               </div>
             </div>
 

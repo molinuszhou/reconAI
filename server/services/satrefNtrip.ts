@@ -12,70 +12,130 @@ export interface SatRefStation {
   rtcmFormat: string;
 }
 
+export interface RtkProviderPreset {
+  id: string;
+  label: string;
+  regionTag: string;
+  host: string;
+  port: number;
+  mountpoint: string;
+  coordinateSystem: string;
+  hkpdGeoidOffsetM: number;
+  notes: string;
+}
+
+export const RTK_PROVIDER_PRESETS: RtkProviderPreset[] = [
+  {
+    id: "hk_satref_vrs32g",
+    label: "香港 SatRef 官方免费 (VRS32G)",
+    regionTag: "香港首选",
+    host: "www.geodetic.gov.hk",
+    port: 2101,
+    mountpoint: "VRS32G",
+    coordinateSystem: "WGS84 / HK1980 Grid",
+    hkpdGeoidOffsetM: -2.18,
+    notes: "香港地政总署 19 站官方 CORS，全星座 (GPS+GLO+GAL+BDS3)，RTCM3.2 内置 HK80 与大地水准面改正",
+  },
+  {
+    id: "cn_qianxun_wgs84",
+    label: "内地千寻知寸 FindCM (WGS84)",
+    regionTag: "内地大疆通用",
+    host: "rtk.ntrip.qxwz.com",
+    port: 8002,
+    mountpoint: "AUTO",
+    coordinateSystem: "WGS84 Ellipsoidal",
+    hkpdGeoidOffsetM: 0,
+    notes: "千寻位置 8002 端口输出 WGS84，大疆 Pilot 2 / WPML 跨省作业最通用",
+  },
+  {
+    id: "cn_qianxun_cgcs2000",
+    label: "内地千寻知寸 FindCM (CGCS2000)",
+    regionTag: "内地国标",
+    host: "rtk.ntrip.qxwz.com",
+    port: 8003,
+    mountpoint: "AUTO",
+    coordinateSystem: "CGCS2000 (China)",
+    hkpdGeoidOffsetM: 0,
+    notes: "千寻位置 8003 端口输出国家 2000 大地坐标系 (CGCS2000)",
+  },
+  {
+    id: "cn_qianxun_itrf2008",
+    label: "内地千寻知寸 FindCM (ITRF2008)",
+    regionTag: "国际框架",
+    host: "rtk.ntrip.qxwz.com",
+    port: 8001,
+    mountpoint: "AUTO",
+    coordinateSystem: "ITRF2008 (2016.0)",
+    hkpdGeoidOffsetM: 0,
+    notes: "千寻位置 8001 端口输出 ITRF2008 参考历元 2016.0",
+  },
+];
+
 /**
  * Official Hong Kong Lands Department SatRef Continuous Operating Reference Stations (CORS)
- * Reference: https://www.geodetic.gov.hk/en/satref/satref.htm
+ * 19 Stations (16 Reference + 3 Integrity Monitoring). Official NTRIP Host: www.geodetic.gov.hk:2101
+ * Reference: https://www.geodetic.gov.hk/en/satref/Net_RTK.htm
  */
 export const HK_SATREF_STATIONS: SatRefStation[] = [
   {
+    code: "HKVRS",
+    nameZh: "全港网络 RTK 主力挂载点 VRS32G (官方推荐)",
+    nameEn: "HK SatRef Network VRS32G",
+    mountpoint: "VRS32G",
+    latitude: 22.3193,
+    longitude: 114.1694,
+    region: "全港 19 站联算",
+    rtcmFormat: "RTCM 3.2 MSM5 (GPS+GLO+GAL+BDS3 + HK80)",
+  },
+  {
     code: "HKSC",
-    nameZh: "京士柏基准站 (九龙/港岛中环推荐)",
+    nameZh: "京士柏基准站 (九龙/港岛中环参考)",
     nameEn: "King's Park CORS",
-    mountpoint: "HKSC_RTCM32",
+    mountpoint: "VRS32G",
     latitude: 22.3222,
     longitude: 114.1412,
     region: "九龙 / 中西区",
-    rtcmFormat: "RTCM 3.2 MSM4 (GPS+BDS+GLO+GAL)",
+    rtcmFormat: "物理参考站 · 经 VRS32G / VRS_1023 联算",
   },
   {
     code: "HKQT",
-    nameZh: "鲗鱼涌基准站 (港岛东/渣甸山/南区推荐)",
+    nameZh: "鲗鱼涌基准站 (港岛东/渣甸山/南区参考)",
     nameEn: "Quarry Bay CORS",
-    mountpoint: "HKQT_RTCM32",
+    mountpoint: "VRS32G",
     latitude: 22.2911,
     longitude: 114.2132,
     region: "港岛东 / 湾仔",
-    rtcmFormat: "RTCM 3.2 MSM4 (GPS+BDS+GLO+GAL)",
+    rtcmFormat: "物理参考站 · 经 VRS32G 联算",
   },
   {
     code: "HKST",
-    nameZh: "沙田基准站 (沙田/九龙塘/西贡推荐)",
+    nameZh: "沙田基准站 (沙田/九龙塘/西贡参考)",
     nameEn: "Sha Tin CORS",
-    mountpoint: "HKST_RTCM32",
+    mountpoint: "VRS_1023",
     latitude: 22.3953,
     longitude: 114.1842,
     region: "新界东 / 沙田",
-    rtcmFormat: "RTCM 3.2 MSM4 (GPS+BDS+GLO+GAL)",
+    rtcmFormat: "RTCM 3.1 VRS_1023 (GPS+GLO + HK80)",
   },
   {
     code: "HKSL",
-    nameZh: "小榄基准站 (新界西/屯门推荐)",
+    nameZh: "小榄基准站 (新界西/屯门参考)",
     nameEn: "Siu Lam CORS",
-    mountpoint: "HKSL_RTCM32",
+    mountpoint: "VRS",
     latitude: 22.3720,
     longitude: 113.9280,
     region: "新界西",
-    rtcmFormat: "RTCM 3.2 MSM4 (GPS+BDS+GLO+GAL)",
+    rtcmFormat: "RTCM 3.1 VRS (GPS+GLO)",
   },
   {
     code: "HKFN",
-    nameZh: "粉岭基准站 (北区/大埔推荐)",
+    nameZh: "粉岭基准站 (北区/大埔参考)",
     nameEn: "Fanling CORS",
-    mountpoint: "HKFN_RTCM32",
+    mountpoint: "FKP23",
     latitude: 22.4947,
     longitude: 114.1382,
     region: "新界北",
-    rtcmFormat: "RTCM 3.2 MSM4 (GPS+BDS+GLO+GAL)",
-  },
-  {
-    code: "HKVRS",
-    nameZh: "全港虚拟参考站 VRS (长基线推荐)",
-    nameEn: "HK SatRef VRS Network",
-    mountpoint: "VRS_RTCM32",
-    latitude: 22.3193,
-    longitude: 114.1694,
-    region: "全港覆盖",
-    rtcmFormat: "RTCM 3.2 VRS MSM7 (需上报 GGA)",
+    rtcmFormat: "RTCM 2.3 FKP23 (兼容旧机型)",
   },
 ];
 

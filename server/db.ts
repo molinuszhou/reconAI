@@ -387,7 +387,20 @@ export async function getOrCreateFieldLinkConfig(configKey = "default") {
     .from(fieldLinkConfigs)
     .where(eq(fieldLinkConfigs.configKey, configKey))
     .limit(1);
-  if (existing[0]) return existing[0];
+  if (existing[0]) {
+    if (
+      existing[0].ntripHost === "rtk.geodetic.gov.hk" &&
+      existing[0].ntripMountpoint === "HKSC_RTCM32" &&
+      !existing[0].ntripPassword
+    ) {
+      await db
+        .update(fieldLinkConfigs)
+        .set({ ntripHost: "www.geodetic.gov.hk", ntripMountpoint: "VRS32G" })
+        .where(eq(fieldLinkConfigs.id, existing[0].id));
+      return { ...existing[0], ntripHost: "www.geodetic.gov.hk", ntripMountpoint: "VRS32G" };
+    }
+    return existing[0];
+  }
 
   await db.insert(fieldLinkConfigs).values({ configKey });
   const created = await db
