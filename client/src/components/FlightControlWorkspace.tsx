@@ -558,6 +558,24 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
           ))}
         </select>
 
+        <div className="flex items-center justify-between gap-2 text-[10px]">
+          {slope.publishedTilesetUrl ? (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30 font-medium truncate">
+              已绑定自建 3D Tiles 实景模型
+            </span>
+          ) : (
+            <span className="opacity-70 truncate">
+              {slope.csdiModelAvailable ? "CSDI 参考三维覆盖" : "尚无自建实景三维模型"}
+            </span>
+          )}
+          <a
+            href={`/modeling?slopeId=${slope.id}`}
+            className="shrink-0 font-semibold text-[#D96B27] hover:underline"
+          >
+            无模型？快速建模 →
+          </a>
+        </div>
+
         {/* 5 Clean Workflow Tabs */}
         <div className="grid grid-cols-5 gap-1 text-[10px]">
           {(
@@ -1777,6 +1795,9 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
               isFlying={flightStatus === "FLYING" || flightStatus === "RTH"}
               safeBufferM={safeObstacleBufferM}
               pointCloudPoints={pointCloudPoints}
+              publishedTilesetUrl={
+                slope.publishedTilesetUrl ?? null
+              }
               theme="field"
               className="h-full"
               onCustomMeshLoaded={label => {
@@ -1976,6 +1997,9 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
               isFlying={flightStatus === "FLYING" || flightStatus === "RTH"}
               safeBufferM={safeObstacleBufferM}
               pointCloudPoints={pointCloudPoints}
+              publishedTilesetUrl={
+                slope.publishedTilesetUrl ?? null
+              }
               theme="portal"
               className="h-full"
               onCustomMeshLoaded={label => {

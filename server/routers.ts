@@ -29,6 +29,14 @@ import {
   TRAINABLE_CLASSES,
 } from "./services/datasetExporter";
 import { getStage1Health, runStage1Detect } from "./services/cvStage1Client";
+import {
+  CAPTURE_PATTERN_META,
+  generateRapidModelingFlightPlan,
+  runServerSide3dReconstruction,
+  type CapturePattern,
+} from "./services/rapid3dModeler";
+import fs from "fs";
+import path from "path";
 import { storageGetSignedUrl } from "./storage";
 import {
   CURATED_SAMPLE_IMAGES,
@@ -1502,6 +1510,330 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ input }) => probeNtripCaster(input)),
+  }),
+
+  // =====================================================================
+  // Rapid 3D Reality Modeling & Publishing (首次无三维模型：自动建模航线 + 服务端重建 + 发布)
+  // =====================================================================
+  modeling: router({
+    overview: publicProcedure
+      .input(z.object({ slopeId: z.number().optional() }).optional())
+      .query(async ({ input }) => {
+        await ensureSeedData();
+        const [slopesList, jobs] = await Promise.all([
+          db.listSlopes(),
+          db.listModelingJobs(input?.slopeId),
+        ]);
+        const activeSlope =
+          (input?.slopeId ? slopesList.find(s => s.id === input.slopeId) : slopesList[0]) ??
+          slopesList[0] ??
+          null;
+        return {
+          slopes: slopesList,
+          activeSlope,
+          spec: activeSlope ? getSlopeGeometrySpec(activeSlope) : null,
+          jobs,
+          patterns: CAPTURE_PATTERN_META,
+          drones: DJI_ENTERPRISE_DRONES,
+        };
+      }),
+
+    planFlight: publicProcedure
+      .input(
+        z.object({
+          slopeId: z.number(),
+          pattern: z.enum([
+            "oblique_5dir_grid",
+            "facade_oblique_strip",
+            "rapid_perimeter_orbit",
+          ]),
+          droneModel: z.string().default("DJI Matrice 4E"),
+          overlapFrontPct: z.number().min(65).max(90).optional(),
+          overlapSidePct: z.number().min(60).max(85).optional(),
+          altAboveCrestM: z.number().min(12).max(75).optional(),
+          flightSpeedMs: z.number().min(2).max(8).optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const slope = await db.getSlopeById(input.slopeId);
+        if (!slope) throw new Error("Slope not found");
+
+        const plan = generateRapidModelingFlightPlan({
+          slope,
+          pattern: input.pattern as CapturePattern,
+          droneModel: input.droneModel,
+          overlapFrontPct: input.overlapFrontPct,
+          overlapSidePct: input.overlapSidePct,
+          altAboveCrestM: input.altAboveCrestM,
+          flightSpeedMs: input.flightSpeedMs,
+        });
+
+        const stamp = Date.now().toString().slice(-6);
+        const cleanSlope = slope.slopeNo.replace(/[^A-Za-z0-9]/g, "");
+        const jobCode = `MOD3D-${cleanSlope}-${stamp}`;
+        const missionCode = `MAP-${cleanSlope}-${stamp}`;
+
+        const droneProfile =
+          DJI_ENTERPRISE_DRONES.find(d => d.name === plan.droneModel) ??
+          DJI_ENTERPRISE_DRONES[0];
+
+        const mission = await db.createMission({
+          slopeId: slope.id,
+          missionCode,
+          name: `${slope.slopeNo} 首次快速三维建模航线 (${CAPTURE_PATTERN_META[input.pattern].zh})`,
+          templateType: "full_face",
+          deliveryFormat: droneProfile.deliveryFormat,
+          droneModel: plan.droneModel,
+          payloadModel: plan.payloadModel,
+          standoffDistM: plan.altAboveCrestM,
+          flightSpeedMs: plan.flightSpeedMs,
+          frontOverlapPct: plan.overlapFrontPct,
+          sideOverlapPct: plan.overlapSidePct,
+          gimbalPitchDeg: plan.gimbalPitchDeg,
+          gsdCmPx: plan.estimatedGsdCm,
+          estimatedDurationMin: plan.estimatedDurationMin,
+          waypointCount: plan.waypoints.length,
+          clearanceChecked: true,
+          cadPermissionRef: "CAD-RAPID-3D-MAPPING",
+          cadComplianceStatus: droneProfile.name.includes("350")
+            ? "pending_ac002"
+            : "cleared_vlos",
+          waypointsJson: plan.waypoints,
+          status: "simulated",
+        });
+
+        const job = await db.createModelingJob({
+          slopeId: slope.id,
+          missionId: mission?.id ?? null,
+          jobCode,
+          capturePattern: input.pattern,
+          engine: "builtin_fast_sfm",
+          status: "mission_planned",
+          progressPct: 25,
+          currentStage: `已规划 ${plan.waypoints.length} 航点建模航线（${plan.droneModel}）`,
+          gsdCm: plan.estimatedGsdCm,
+          photoCount: 0,
+          logsJson: [
+            {
+              ts: new Date().toISOString().slice(11, 19),
+              stage: "FLIGHT_PLANNED",
+              detail: `无三维底模状态下，已基于 CEDD 台账几何参数自动生成 ${plan.waypoints.length} 航点倾斜摄影建模航线（预计采图 ${plan.estimatedPhotos} 张，GSD ${plan.estimatedGsdCm} cm/px，可导出 DJI WPML .kmz）`,
+            },
+          ],
+        });
+
+        await db.createAuditLog({
+          entityType: "mission",
+          entityId: mission?.id ?? slope.id,
+          action: "RAPID_3D_MODELING_FLIGHT_PLANNED",
+          actorName: "快速建模航线引擎",
+          actorRole: "零底模倾斜摄影规划",
+          modelVersion: "Recon3D-ObliquePlanner-v1",
+          afterJson: {
+            jobCode,
+            missionCode,
+            pattern: input.pattern,
+            waypoints: plan.waypoints.length,
+            estimatedPhotos: plan.estimatedPhotos,
+            gsdCm: plan.estimatedGsdCm,
+          },
+          notes: `为 ${slope.slopeNo} 自动生成快速三维建模航线 ${missionCode}`,
+        });
+
+        return { job, mission, plan };
+      }),
+
+    reconstruct: publicProcedure
+      .input(
+        z.object({
+          jobId: z.number(),
+          useSampleObliqueSet: z.boolean().default(false),
+          uploadedPhotos: z
+            .array(
+              z.object({
+                name: z.string().min(1).max(160),
+                imageBase64: z.string().min(32),
+              })
+            )
+            .max(12)
+            .optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const job = await db.getModelingJobById(input.jobId);
+        if (!job) throw new Error("Modeling job not found");
+        const slope = await db.getSlopeById(job.slopeId);
+        if (!slope) throw new Error("Slope not found");
+
+        await db.updateModelingJob(job.id, {
+          status: "processing",
+          progressPct: 50,
+          currentStage: "服务端正在执行 ORB+RANSAC 空三与实景网格烘焙",
+        });
+
+        const photosPayload: Array<{
+          name: string;
+          image_base64?: string;
+          image_url?: string;
+        }> = [];
+
+        if (input.uploadedPhotos && input.uploadedPhotos.length > 0) {
+          for (const p of input.uploadedPhotos) {
+            photosPayload.push({ name: p.name, image_base64: p.imageBase64 });
+          }
+        } else {
+          const localOrigin = `http://127.0.0.1:${process.env.PORT || 3000}`;
+          for (const sample of CURATED_SAMPLE_IMAGES.slice(0, 6)) {
+            const resolvedUrl = sample.imageUrl.startsWith("/")
+              ? `${localOrigin}${sample.imageUrl}`
+              : sample.imageUrl;
+            photosPayload.push({
+              name: `slope_view_${sample.id}.jpg`,
+              image_url: resolvedUrl,
+            });
+          }
+        }
+
+        try {
+          const recon = await runServerSide3dReconstruction({
+            jobCode: job.jobCode,
+            slope,
+            gsdCm: job.gsdCm,
+            photos: photosPayload,
+          });
+
+          const tilesetUrl = `/api/modeling/tiles/${job.jobCode}/tileset.json`;
+          const glbUrl = `/api/modeling/tiles/${job.jobCode}/model.glb`;
+          const plyUrl = `/api/modeling/tiles/${job.jobCode}/cloud.ply`;
+
+          const prevLogs = Array.isArray(job.logsJson) ? job.logsJson : [];
+          const mergedLogs = [...prevLogs, ...recon.stage_logs];
+
+          const updated = await db.updateModelingJob(job.id, {
+            status: "completed",
+            progressPct: 85,
+            currentStage: `重建完成：${recon.mesh_triangles} 三角面片，待发布至斜坡`,
+            photoCount: recon.photo_count,
+            keypointsCount: recon.keypoints_count,
+            matchedPairsCount: recon.matched_pairs_count,
+            meshVertices: recon.mesh_vertices,
+            meshTriangles: recon.mesh_triangles,
+            processingSeconds: recon.processing_seconds,
+            tilesetUrl,
+            glbUrl,
+            plyUrl,
+            logsJson: mergedLogs,
+          });
+
+          await db.createAuditLog({
+            entityType: "mission",
+            entityId: job.missionId ?? slope.id,
+            action: "RAPID_3D_RECONSTRUCT_COMPLETED",
+            actorName: "服务端快速三维建模引擎",
+            actorRole: "SfM + glTF 2.0 + OGC 3D Tiles 1.1",
+            modelVersion: recon.engine,
+            afterJson: {
+              jobCode: job.jobCode,
+              photos: recon.photo_count,
+              keypoints: recon.keypoints_count,
+              matches: recon.matched_pairs_count,
+              triangles: recon.mesh_triangles,
+              processingSeconds: recon.processing_seconds,
+              tilesetUrl,
+            },
+            notes: `服务端完成 ${slope.slopeNo} 快速三维重建（${recon.mesh_triangles} 三角面片，${recon.processing_seconds}s）`,
+          });
+
+          return { job: updated, reconstruction: recon };
+        } catch (err) {
+          await db.updateModelingJob(job.id, { status: "failed" });
+          throw err;
+        }
+      }),
+
+    publishToSlope: publicProcedure
+      .input(
+        z.object({
+          jobId: z.number(),
+          autoExtractVectors: z.boolean().default(true),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const job = await db.getModelingJobById(input.jobId);
+        if (!job) throw new Error("Modeling job not found");
+        if (!job.tilesetUrl) {
+          throw new Error("请先完成服务器端三维重建后再发布模型");
+        }
+        const slope = await db.getSlopeById(job.slopeId);
+        if (!slope) throw new Error("Slope not found");
+
+        const updatedSlope = await db.updateSlope(slope.id, {
+          csdiModelAvailable: true,
+          publishedTilesetUrl: job.tilesetUrl,
+        });
+
+        let extractedVectorCount = 0;
+        if (input.autoExtractVectors) {
+          const plyPath = path.resolve(
+            process.cwd(),
+            "cv-detector-service",
+            "published_models",
+            job.jobCode,
+            "cloud.ply"
+          );
+          if (fs.existsSync(plyPath)) {
+            const plyBuf = fs.readFileSync(plyPath);
+            const seg = analyzeSlopePointCloud(slope, `${job.jobCode}_cloud.ply`, plyBuf, [
+              "crest_u_channel",
+              "berm_u_channel",
+              "stepped_channel",
+              "toe_channel",
+              "catchpit",
+              "weephole_array",
+            ]);
+            const saved = await db.replaceSlope3dVectors(slope.id, seg.vectorsToSave);
+            extractedVectorCount = saved.length;
+          }
+        }
+
+        const prevLogs = Array.isArray(job.logsJson) ? job.logsJson : [];
+        const publishedJob = await db.updateModelingJob(job.id, {
+          status: "published",
+          progressPct: 100,
+          currentStage: "已发布 OGC 3D Tiles 1.1 并绑定至斜坡三维飞控中心",
+          publishedToSlope: true,
+          logsJson: [
+            ...prevLogs,
+            {
+              ts: new Date().toISOString().slice(11, 19),
+              stage: "PUBLISHED_3D_TILES",
+              detail: `已发布 OGC 3D Tiles 1.1 服务至 ${job.tilesetUrl} 并绑定斜坡 ${slope.slopeNo}${extractedVectorCount > 0 ? `；自动从新建点云分割提取 ${extractedVectorCount} 组三维排水目标矢量` : ""}`,
+            },
+          ],
+        });
+
+        await db.createAuditLog({
+          entityType: "mission",
+          entityId: slope.id,
+          action: "RAPID_3D_MODEL_PUBLISHED",
+          actorName: "实景三维模型发布中心",
+          actorRole: "OGC 3D Tiles 1.1 服务发布",
+          modelVersion: job.engine,
+          afterJson: {
+            jobCode: job.jobCode,
+            slopeNo: slope.slopeNo,
+            tilesetUrl: job.tilesetUrl,
+            extractedVectorCount,
+          },
+          notes: `已发布 ${slope.slopeNo} 快速三维模型并同步至 CesiumJS 三维飞控中心`,
+        });
+
+        return {
+          job: publishedJob,
+          slope: updatedSlope,
+          extractedVectorCount,
+        };
+      }),
   }),
 });
 

@@ -46,6 +46,7 @@ export const slopes = mysqlTable("slopes", {
   latitude: double("latitude").notNull(),
   longitude: double("longitude").notNull(),
   csdiModelAvailable: boolean("csdiModelAvailable").default(true).notNull(),
+  publishedTilesetUrl: varchar("publishedTilesetUrl", { length: 255 }),
   cadAirspaceZone: mysqlEnum("cadAirspaceZone", [
     "standard_a1_a2",
     "advanced_ac002",
@@ -453,3 +454,48 @@ export const fieldLinkConfigs = mysqlTable("fieldLinkConfigs", {
 
 export type FieldLinkConfig = typeof fieldLinkConfigs.$inferSelect;
 export type InsertFieldLinkConfig = typeof fieldLinkConfigs.$inferInsert;
+
+export const modelingJobs = mysqlTable("modelingJobs", {
+  id: int("id").autoincrement().primaryKey(),
+  jobCode: varchar("jobCode", { length: 64 }).notNull().unique(),
+  slopeId: int("slopeId").notNull(),
+  missionId: int("missionId"),
+  capturePattern: mysqlEnum("capturePattern", [
+    "oblique_5dir_grid",
+    "facade_oblique_strip",
+    "rapid_perimeter_orbit",
+  ])
+    .default("oblique_5dir_grid")
+    .notNull(),
+  engine: mysqlEnum("engine", ["builtin_fast_sfm", "nodeodm_gpu", "dji_terra_api"])
+    .default("builtin_fast_sfm")
+    .notNull(),
+  status: mysqlEnum("status", [
+    "mission_planned",
+    "processing",
+    "completed",
+    "published",
+    "failed",
+  ])
+    .default("mission_planned")
+    .notNull(),
+  progressPct: int("progressPct").default(0).notNull(),
+  currentStage: varchar("currentStage", { length: 120 }).default("航线已生成，等待航拍影像入库").notNull(),
+  photoCount: int("photoCount").default(0).notNull(),
+  keypointsCount: int("keypointsCount").default(0).notNull(),
+  matchedPairsCount: int("matchedPairsCount").default(0).notNull(),
+  meshVertices: int("meshVertices").default(0).notNull(),
+  meshTriangles: int("meshTriangles").default(0).notNull(),
+  gsdCm: double("gsdCm").default(1.2).notNull(),
+  processingSeconds: double("processingSeconds").default(0).notNull(),
+  tilesetUrl: varchar("tilesetUrl", { length: 255 }),
+  glbUrl: varchar("glbUrl", { length: 255 }),
+  plyUrl: varchar("plyUrl", { length: 255 }),
+  publishedToSlope: boolean("publishedToSlope").default(false).notNull(),
+  logsJson: json("logsJson").$type<Array<{ ts: string; stage: string; detail: string }>>(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type ModelingJob = typeof modelingJobs.$inferSelect;
+export type InsertModelingJob = typeof modelingJobs.$inferInsert;

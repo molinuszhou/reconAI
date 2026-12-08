@@ -13,6 +13,7 @@ import {
   InsertInspection,
   InsertInspectionImage,
   InsertMission,
+  InsertModelingJob,
   InsertReportExport,
   InsertSlope,
   InsertSlope3dVector,
@@ -20,6 +21,7 @@ import {
   inspectionImages,
   inspections,
   missions,
+  modelingJobs,
   reportExports,
   slope3dVectors,
   slopes,
@@ -422,4 +424,45 @@ export async function updateFieldLinkConfig(
     .set(patch)
     .where(eq(fieldLinkConfigs.configKey, configKey));
   return getOrCreateFieldLinkConfig(configKey);
+}
+
+// --- Rapid 3D Reality Modeling & Publishing Jobs ---
+export async function listModelingJobs(slopeId?: number) {
+  const db = await requireDb();
+  if (slopeId) {
+    return db
+      .select()
+      .from(modelingJobs)
+      .where(eq(modelingJobs.slopeId, slopeId))
+      .orderBy(desc(modelingJobs.createdAt));
+  }
+  return db.select().from(modelingJobs).orderBy(desc(modelingJobs.createdAt));
+}
+
+export async function getModelingJobById(id: number) {
+  const db = await requireDb();
+  const rows = await db.select().from(modelingJobs).where(eq(modelingJobs.id, id)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function getModelingJobByCode(jobCode: string) {
+  const db = await requireDb();
+  const rows = await db
+    .select()
+    .from(modelingJobs)
+    .where(eq(modelingJobs.jobCode, jobCode))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function createModelingJob(data: InsertModelingJob) {
+  const db = await requireDb();
+  const [res] = await db.insert(modelingJobs).values(data);
+  return getModelingJobById(Number(res.insertId));
+}
+
+export async function updateModelingJob(id: number, patch: Partial<InsertModelingJob>) {
+  const db = await requireDb();
+  await db.update(modelingJobs).set(patch).where(eq(modelingJobs.id, id));
+  return getModelingJobById(id);
 }

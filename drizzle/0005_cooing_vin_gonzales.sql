@@ -1,0 +1,1 @@
+ALTER TABLE `slopes` ADD `publishedTilesetUrl` varchar(255);

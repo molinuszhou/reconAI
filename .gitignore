@@ -121,3 +121,4 @@ cv-detector-service/weights/*.onnx
 cv-detector-service/*.pt
 cv-detector-service/*.ts
 yoloe11_vlm_benchmark.png
+cv-detector-service/published_models/

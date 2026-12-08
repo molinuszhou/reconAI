@@ -36,6 +36,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image
 from pydantic import BaseModel, Field
+from photogrammetry import (
+    ReconstructRequest,
+    ReconstructResponse,
+    run_rapid_3d_reconstruction,
+)
 
 CLASSES = [
     "siltation",
@@ -460,6 +465,11 @@ def detect(req: DetectRequest) -> DetectResponse:
 @app.post("/detect/frame", response_model=DetectResponse)
 def detect_frame(req: DetectRequest) -> DetectResponse:
     return _run_detection(req, fast_mode=True)
+
+
+@app.post("/photogrammetry/reconstruct", response_model=ReconstructResponse)
+def photogrammetry_reconstruct(req: ReconstructRequest) -> ReconstructResponse:
+    return run_rapid_3d_reconstruction(req)
 
 
 if __name__ == "__main__":

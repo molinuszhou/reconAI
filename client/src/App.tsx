@@ -17,6 +17,7 @@ const Datasets = lazy(() => import("./pages/Datasets"));
 const Compare = lazy(() => import("./pages/Compare"));
 const FlightControl = lazy(() => import("./pages/FlightControl"));
 const FieldPilot = lazy(() => import("./pages/FieldPilot"));
+const RapidModeling = lazy(() => import("./pages/RapidModeling"));
 
 function PageLoader() {
   return (
@@ -33,6 +34,7 @@ function Router() {
         <Route path="/" component={Dashboard} />
         <Route path="/slopes" component={Slopes} />
         <Route path="/missions" component={Missions} />
+        <Route path="/modeling" component={RapidModeling} />
         <Route path="/flight-control" component={FlightControl} />
         <Route path="/field-pilot" component={FieldPilot} />
         <Route path="/inspections" component={Inspections} />

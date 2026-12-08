@@ -1,6 +1,8 @@
 import "dotenv/config";
 import express from "express";
 import { createServer } from "http";
+import path from "path";
+import fs from "fs";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { registerStorageProxy } from "./storageProxy";
@@ -201,6 +203,38 @@ async function startServer() {
   app.get("/api/cv/health", async (_req, res) => {
     const health = await getStage1Health();
     res.json(health);
+  });
+
+  // Live published Rapid 3D Reality Mesh & OGC 3D Tiles 1.1 server (tileset.json, model.glb, cloud.ply)
+  app.get("/api/modeling/tiles/:jobCode/:fileName", (req, res) => {
+    const safeJob = String(req.params.jobCode || "").replace(/[^A-Za-z0-9_-]/g, "");
+    const safeFile = path.basename(String(req.params.fileName || ""));
+    if (!safeJob || !["tileset.json", "model.glb", "cloud.ply"].includes(safeFile)) {
+      res.status(400).json({ error: "Invalid 3D Tiles asset path" });
+      return;
+    }
+    const filePath = path.resolve(
+      process.cwd(),
+      "cv-detector-service",
+      "published_models",
+      safeJob,
+      safeFile
+    );
+    if (!fs.existsSync(filePath)) {
+      res.status(404).json({ error: "Published 3D model artifact not found" });
+      return;
+    }
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Cache-Control", "no-cache");
+    if (safeFile === "tileset.json") {
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+    } else if (safeFile === "model.glb") {
+      res.setHeader("Content-Type", "model/gltf-binary");
+    } else {
+      res.setHeader("Content-Type", "application/octet-stream");
+      res.setHeader("Content-Disposition", `attachment; filename="${safeJob}_${safeFile}"`);
+    }
+    fs.createReadStream(filePath).pipe(res);
   });
 
   app.post("/api/cv/detect-frame", async (req, res) => {

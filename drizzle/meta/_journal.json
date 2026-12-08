@@ -29,6 +29,20 @@
       "when": 1796664456922,
       "tag": "0003_past_omega_red",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1796712918965,
+      "tag": "0004_icy_silver_sable",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1796713446765,
+      "tag": "0005_cooing_vin_gonzales",
+      "breakpoints": true
     }
   ]
 }

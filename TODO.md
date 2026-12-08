@@ -53,3 +53,8 @@
   - **独立 Python Stage-1 视觉检测微服务（`cv-detector-service/`）**：基于 FastAPI + OpenCV/NumPy + Ultralytics YOLO11 热插拔架构（默认端口 `8100`），冷启动即运行真实像素级多光谱排水缺陷检测（拉普拉斯清晰度分、曝光评估、超绿植被分割、泥沙淤积聚簇、黑帽线性裂缝、暗孔圆度检测与杂物边缘熵），放入自训 `weights/recon_drainage_yolo11.pt` 后零代码切换神经网络推理。
   - **真两阶段流水线与实时视频帧检测**：升级 `visionAnalyzer.ts` 自动串联 Stage-1 像素候选框/质检指标 → Stage-2 受限 VLM 核验与 Geoguide 5 合规证据撰写；升级 `LiveVideoHud.tsx` 接入 `/api/cv/detect-frame`，对 FPV 演练帧与 WebRTC/HLS 实时视频流运行真实毫秒级 Stage-1 检测框叠加。
   - **复核数据一键导出 YOLO11 `.zip` 与 MS COCO 1.0 `.json`（`server/services/datasetExporter.ts`）**：支持从「开源数据集中心」与「人工复核工作台」一键导出含 `data.yaml`、`images/train|val`、`labels/train|val/*.txt`、误报困难负样本（Hard Negatives 空白标签）与 `train_yolo11.py` 训练脚本的标准数据集包，形成现场巡检→复核→训练→热更新的完整数据飞轮。
+
+- [x] **13. 首次无底模快速实景三维建模与在线发布（`/modeling` · Rapid 3D Photogrammetry）**
+  - **零三维底模自动建模航线规划（`server/services/rapid3dModeler.ts`）**：首次前往尚无实景三维模型的斜坡时，仅凭 CEDD 斜坡几何台账自动生成 3 种摄影测量建模航线——五向井字倾斜摄影（`oblique_5dir_grid`）、仿坡面分层贴近摄影（`facade_oblique_strip`）、应急环绕极速建模（`rapid_perimeter_orbit`），自动计算 GSD、航向/旁向重叠率与预计拍照数，并支持一键导出大疆 Pilot 2 标准 WPML `.kmz`。
+  - **服务器端快速三维实景重建引擎（`cv-detector-service/photogrammetry.py`）**：挂载于 `POST /photogrammetry/reconstruct`，支持上传多视角无人机实拍照片或调用香港斜坡示范航拍集，实时执行 OpenCV ORB 特征提取 + RANSAC 几何内点匹配（SfM 空三）、1024×1024 真实照片 UV 纹理图集烘焙、带排水沟槽起伏的实景网格重构，输出标准二进制 glTF 2.0（`model.glb`）、OGC 3D Tiles 1.1（`tileset.json`，精确绑定 WGS84 ECEF `eastNorthUpToFixedFrame` 矩阵）与密集彩色点云（`cloud.ply`）。
+  - **在线发布与下游飞控无缝闭环（`GET /api/modeling/tiles/:jobCode/:fileName` + `RapidModeling.tsx` + `SlopeCesiumScene.tsx`）**：提供三步式「快速建模与发布工作台」，可在 CesiumJS 实时预览建模航线与重建后的 OGC 3D Tiles 1.1 模型、下载 `.glb` / `.ply` / 复制 `tileset.json` URL；点击「一键发布至斜坡资产」自动写入 `slopes.publishedTilesetUrl`，并同步对新建 `cloud.ply` 运行真实点云几何分割自动提取 6 类排水目标三维矢量，进入 `/flight-control` 或 `/field-pilot` 自动挂载自建实景三维模型执行贴坡巡检。

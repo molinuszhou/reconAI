@@ -104,6 +104,7 @@ interface SlopeCesiumSceneProps {
   isFlying: boolean;
   safeBufferM: number;
   pointCloudPoints?: ScenePointCloudDot[];
+  publishedTilesetUrl?: string | null;
   theme?: "portal" | "field";
   className?: string;
   onCustomMeshLoaded?: (label: string) => void;
@@ -160,6 +161,7 @@ export const SlopeCesiumScene: React.FC<SlopeCesiumSceneProps> = ({
   isFlying,
   safeBufferM,
   pointCloudPoints = [],
+  publishedTilesetUrl = null,
   theme = "portal",
   className = "",
   onCustomMeshLoaded,
@@ -900,6 +902,51 @@ export const SlopeCesiumScene: React.FC<SlopeCesiumSceneProps> = ({
       });
     }
   }, [pointCloudPoints, showPointCloud]);
+
+  // 8b. Auto-load server-published Rapid 3D Tiles 1.1 model whenever publishedTilesetUrl changes
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    if (!viewer || viewer.isDestroyed()) return;
+    let cancelled = false;
+
+    const syncPublishedTileset = async () => {
+      if (customTilesetRef.current) {
+        try {
+          viewer.scene.primitives.remove(customTilesetRef.current);
+        } catch {
+          // ignore cleanup
+        }
+        customTilesetRef.current = null;
+      }
+
+      if (!publishedTilesetUrl) {
+        setShowSlopeMesh(true);
+        setActiveRealityModel("内置香港高精阶梯实景底模 (Geo-Referenced)");
+        return;
+      }
+
+      try {
+        const tileset = await Cesium.Cesium3DTileset.fromUrl(publishedTilesetUrl, {
+          maximumScreenSpaceError: 4,
+        });
+        if (cancelled || viewer.isDestroyed()) return;
+        viewer.scene.primitives.add(tileset);
+        customTilesetRef.current = tileset;
+        setShowSlopeMesh(false);
+        const parts = publishedTilesetUrl.split("/");
+        const jobCode = parts.length >= 2 ? parts[parts.length - 2] : "Rapid3D";
+        setActiveRealityModel(`自建实景三维 · ${jobCode}`);
+        onCustomMeshLoaded?.(`Rapid 3D Tiles (${jobCode})`);
+      } catch (err) {
+        console.error("[Cesium Published 3D Tiles] Load failed:", err);
+      }
+    };
+
+    syncPublishedTileset();
+    return () => {
+      cancelled = true;
+    };
+  }, [publishedTilesetUrl]);
 
   // Load External 3D Tiles (HK CSDI / DJI Terra tileset.json) directly onto the Cesium Globe
   const handleLoad3DTiles = async (urlOverride?: string) => {

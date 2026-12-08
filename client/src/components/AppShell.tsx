@@ -11,6 +11,7 @@ import {
   GitCompareArrows,
   ShieldAlert,
   Radar,
+  Box,
   ExternalLink,
   Menu,
   X,
@@ -22,6 +23,7 @@ const LOGO_URL =
 const NAV_ITEMS = [
   { path: "/", label: "总览与试点看板", sub: "Portfolio", icon: LayoutDashboard },
   { path: "/slopes", label: "香港斜坡台账", sub: "CEDD Register", icon: Mountain },
+  { path: "/modeling", label: "首次快速建模", sub: "Rapid 3D · Tiles", icon: Box },
   { path: "/flight-control", label: "三维自动航线飞控", sub: "Cesium 3D · Pilot", icon: Radar },
   { path: "/missions", label: "大疆航线与 WPML", sub: "DJI Flight", icon: Plane },
   { path: "/inspections", label: "巡检与 AI 分析", sub: "2-Stage Vision", icon: ScanEye },
