@@ -214,9 +214,8 @@ async function startServer() {
       return;
     }
     const filePath = path.resolve(
-      process.cwd(),
-      "cv-detector-service",
-      "published_models",
+      process.env.PUBLISHED_MODELS_DIR ||
+        path.join(process.cwd(), "cv-detector-service", "published_models"),
       safeJob,
       safeFile
     );

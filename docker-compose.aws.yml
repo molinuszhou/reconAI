@@ -1,0 +1,130 @@
+services:
+  # ---------------------------------------------------------------------------
+  # 1. MySQL 8.0 Database
+  #    Tip: If you use AWS RDS MySQL instead, set DATABASE_URL in .env to RDS
+  #    and start without the `local-db` profile: `docker compose -f docker-compose.aws.yml up -d`
+  #    To include local MySQL in Docker, run: `--profile local-db`
+  # ---------------------------------------------------------------------------
+  mysql:
+    image: mysql:8.0
+    profiles: ["local-db"]
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-ReconRootChangeMe2026!}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-reconai}
+      MYSQL_USER: ${MYSQL_USER:-reconai}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-ReconUserChangeMe2026!}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --max_allowed_packet=64M
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ---------------------------------------------------------------------------
+  # 2. Python Stage-1 CV Detector (YOLOE-11s / YOLO11) + Rapid 3D Photogrammetry
+  # ---------------------------------------------------------------------------
+  cv-detector:
+    build:
+      context: ./cv-detector-service
+      dockerfile: Dockerfile
+      args:
+        TORCH_DEVICE: ${TORCH_DEVICE:-cpu}
+    restart: unless-stopped
+    environment:
+      CV_DETECTOR_PORT: "8100"
+      PUBLISHED_MODELS_DIR: /data/published_models
+      YOLO_WEIGHTS_PATH: /app/weights/recon_drainage_yolo11.pt
+      YOLOE11_WEIGHTS_PATH: /app/weights/yoloe-11s-seg.pt
+    volumes:
+      - yolo_weights:/app/weights
+      - published_models:/data/published_models
+    # Uncomment the block below on AWS GPU instances (g5.xlarge / g6.xlarge) with nvidia-container-toolkit:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  # ---------------------------------------------------------------------------
+  # 3. Recon AI Web Portal + API + CesiumJS + WPML + 3D Tiles 1.1 Server
+  # ---------------------------------------------------------------------------
+  web:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.web
+    restart: unless-stopped
+    depends_on:
+      cv-detector:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATABASE_URL: ${DATABASE_URL}
+      MANUS_JWT_SECRET: ${JWT_SECRET}
+      CV_DETECTOR_URL: http://cv-detector:8100
+      INTERNAL_WEB_URL: http://web:3000
+      PUBLISHED_MODELS_DIR: /data/published_models
+      LOCAL_STORAGE_DIR: /data/storage
+      # AWS S3 native storage (leave AWS_S3_BUCKET empty to use local Docker volume)
+      AWS_REGION: ${AWS_REGION:-ap-east-1}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET:-}
+      AWS_S3_PREFIX: ${AWS_S3_PREFIX:-reconai/}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      # Stage-2 Multimodal VLM (OpenAI / Google Gemini OpenAI-compatible / OpenRouter)
+      LLM_API_BASE: ${LLM_API_BASE:-https://generativelanguage.googleapis.com/v1beta/openai}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-gemini-2.5-flash}
+    volumes:
+      - local_storage:/data/storage
+      - published_models:/data/published_models
+
+  # ---------------------------------------------------------------------------
+  # 4. MediaMTX Live Video Stream Gateway (DJI RTMP/RTSP -> WebRTC WHEP)
+  # ---------------------------------------------------------------------------
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    restart: unless-stopped
+    environment:
+      MTX_WEBRTCADDITIONALHOSTS: ${PUBLIC_IP_OR_DOMAIN:-}
+    ports:
+      - "1935:1935"       # DJI Pilot 2 / MSDK v5 RTMP push
+      - "8554:8554"       # RTSP ingest / pull
+      - "8189:8189/udp"   # WebRTC ICE UDP media
+      - "8189:8189/tcp"   # WebRTC ICE TCP fallback
+
+  # ---------------------------------------------------------------------------
+  # 5. Caddy Reverse Proxy (Automatic Let's Encrypt HTTPS when SITE_ADDRESS is a domain)
+  # ---------------------------------------------------------------------------
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@example.com}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  mysql_data:
+  yolo_weights:
+  published_models:
+  local_storage:
+  caddy_data:
+  caddy_config:

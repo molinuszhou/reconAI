@@ -5,3 +5,12 @@ dist
 .env.*
 .manus-logs
 *.manus-starter-*
+mobile-pilot-app
+cv-detector-service/weights/*.pt
+cv-detector-service/weights/*.ts
+cv-detector-service/weights/*.onnx
+cv-detector-service/published_models
+cv-detector-service/__pycache__
+**/__pycache__
+yoloe11_vlm_benchmark.png
+data/

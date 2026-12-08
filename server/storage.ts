@@ -1,22 +1,60 @@
-// Preconfigured storage helpers for Manus WebDev templates (V2 dual-space: public/ vs private/)
-// Uploads via Forge Server presigned URL to S3 (PUT direct).
-// - Public assets: use storagePutPublic() -> stored under public/..., rendered via /manus-storage/public/...
-// - Private assets: use storagePutPrivate() -> stored under private/... (never exposed via /manus-storage/*);
-//   persist only the object key in DB and issue short-lived signed URLs via storageGetSignedUrl(key, 300)
-//   after authenticating & authorizing the end-user in your backend.
+// Unified storage adapter for Recon AI:
+// 1. AWS S3 native mode (when AWS_S3_BUCKET is set — supports EC2 IAM Role or explicit keys, plus S3-compatible MinIO/OSS)
+// 2. Manus Forge presigned mode (when MANUS_API_URL & MANUS_API_KEY are set)
+// 3. Local persistent volume mode (fallback to LOCAL_STORAGE_DIR, ideal for single-node Docker deployments)
 
+import fs from "fs";
+import path from "path";
+import crypto from "crypto";
+import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { ENV } from "./_core/env";
+
+export type StorageBackendMode = "aws_s3" | "manus_forge" | "local_disk";
+
+let _s3Client: S3Client | null = null;
+
+export function getStorageBackendMode(): StorageBackendMode {
+  if (process.env.AWS_S3_BUCKET?.trim()) return "aws_s3";
+  if (ENV.forgeApiUrl && ENV.forgeApiKey) return "manus_forge";
+  return "local_disk";
+}
+
+export function getLocalStorageRoot(): string {
+  return path.resolve(process.env.LOCAL_STORAGE_DIR || path.join(process.cwd(), "data", "storage"));
+}
+
+export function getSeedStorageRoot(): string {
+  return path.resolve(process.cwd(), "server", "seed-storage");
+}
+
+export function getAwsS3Client(): { client: S3Client; bucket: string; prefix: string } {
+  const bucket = process.env.AWS_S3_BUCKET?.trim();
+  if (!bucket) throw new Error("AWS_S3_BUCKET is not set");
+  if (!_s3Client) {
+    const region = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || "ap-east-1";
+    const endpoint = process.env.AWS_S3_ENDPOINT?.trim() || undefined;
+    const accessKeyId = process.env.AWS_ACCESS_KEY_ID?.trim();
+    const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY?.trim();
+
+    _s3Client = new S3Client({
+      region,
+      ...(endpoint ? { endpoint, forcePathStyle: true } : {}),
+      ...(accessKeyId && secretAccessKey
+        ? { credentials: { accessKeyId, secretAccessKey } }
+        : {}), // Omit credentials to automatically use AWS EC2/ECS IAM Role!
+    });
+  }
+  const prefix = (process.env.AWS_S3_PREFIX || "reconai/").replace(/^\/+/, "");
+  return { client: _s3Client, bucket, prefix };
+}
 
 function getForgeConfig() {
   const forgeUrl = ENV.forgeApiUrl;
   const forgeKey = ENV.forgeApiKey;
-
   if (!forgeUrl || !forgeKey) {
-    throw new Error(
-      "Storage config missing: set MANUS_API_URL and MANUS_API_KEY",
-    );
+    throw new Error("Storage config missing: set AWS_S3_BUCKET or MANUS_API_URL/MANUS_API_KEY");
   }
-
   return { forgeUrl: forgeUrl.replace(/\/+$/, ""), forgeKey };
 }
 
@@ -40,59 +78,66 @@ function appendHashSuffix(relKey: string): string {
   return `${relKey.slice(0, lastDot)}_${hash}${relKey.slice(lastDot)}`;
 }
 
-/**
- * @deprecated Prefer `storagePutPublic()` for publicly deliverable assets or
- * `storagePutPrivate()` for access-controlled files. Bare keys without a
- * `public/` prefix return `404` on `/manus-storage/*` under `strict_public_only`
- * and remain publicly reachable under `legacy_all`.
- */
 export async function storagePut(
   relKey: string,
   data: Buffer | Uint8Array | string,
   contentType = "application/octet-stream",
 ): Promise<{ key: string; url: string }> {
-  const { forgeUrl, forgeKey } = getForgeConfig();
   const key = appendHashSuffix(normalizeKey(relKey));
+  const mode = getStorageBackendMode();
+  const bodyBuf =
+    typeof data === "string"
+      ? Buffer.from(data, "utf-8")
+      : Buffer.isBuffer(data)
+        ? data
+        : Buffer.from(data);
 
-  // 1. Get presigned PUT URL from Forge
+  if (mode === "aws_s3") {
+    const { client, bucket, prefix } = getAwsS3Client();
+    await client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: `${prefix}${key}`,
+        Body: bodyBuf,
+        ContentType: contentType,
+      }),
+    );
+    return { key, url: `/manus-storage/${key}` };
+  }
+
+  if (mode === "local_disk") {
+    const absPath = path.join(getLocalStorageRoot(), key);
+    fs.mkdirSync(path.dirname(absPath), { recursive: true });
+    fs.writeFileSync(absPath, bodyBuf);
+    return { key, url: `/manus-storage/${key}` };
+  }
+
+  // Manus Forge presigned PUT
+  const { forgeUrl, forgeKey } = getForgeConfig();
   const presignUrl = new URL("v1/storage/presign/put", forgeUrl + "/");
   presignUrl.searchParams.set("path", key);
 
   const presignResp = await fetch(presignUrl, {
     headers: { Authorization: `Bearer ${forgeKey}` },
   });
-
   if (!presignResp.ok) {
     const msg = await presignResp.text().catch(() => presignResp.statusText);
     throw new Error(`Storage presign failed (${presignResp.status}): ${msg}`);
   }
-
   const { url: s3Url } = (await presignResp.json()) as { url: string };
   if (!s3Url) throw new Error("Forge returned empty presign URL");
-
-  // 2. PUT file directly to S3
-  const blob =
-    typeof data === "string"
-      ? new Blob([data], { type: contentType })
-      : new Blob([data as any], { type: contentType });
 
   const uploadResp = await fetch(s3Url, {
     method: "PUT",
     headers: { "Content-Type": contentType },
-    body: blob,
+    body: new Blob([new Uint8Array(bodyBuf)], { type: contentType }),
   });
-
   if (!uploadResp.ok) {
     throw new Error(`Storage upload to S3 failed (${uploadResp.status})`);
   }
-
   return { key, url: `/manus-storage/${key}` };
 }
 
-/**
- * Upload a publicly deliverable asset under `public/`.
- * Returns `{ key, url }` where `url` is `/manus-storage/public/...`.
- */
 export async function storagePutPublic(
   relKey: string,
   data: Buffer | Uint8Array | string,
@@ -101,12 +146,6 @@ export async function storagePutPublic(
   return storagePut(ensureSpacePrefix(relKey, "public/"), data, contentType);
 }
 
-/**
- * Upload an access-controlled private file under `private/`.
- * Returns `{ key }` only — `/manus-storage/private/*` is permanently blocked (404).
- * Store `key` in your DB and issue short-lived URLs via `storageGetSignedUrl(key, 300)`
- * after authorizing the requesting user in your backend.
- */
 export async function storagePutPrivate(
   relKey: string,
   data: Buffer | Uint8Array | string,
@@ -116,47 +155,41 @@ export async function storagePutPrivate(
   return { key };
 }
 
-/**
- * @deprecated Prefer rendering `/manus-storage/public/...` returned by
- * `storagePutPublic()` for public assets, or issuing a short-lived URL via
- * `storageGetSignedUrl(key, 300)` after backend authorization for `private/` files.
- */
 export async function storageGet(relKey: string): Promise<{ key: string; url: string }> {
   const key = normalizeKey(relKey);
   return { key, url: `/manus-storage/${key}` };
 }
 
-/**
- * Issue a temporary signed CDN download URL via Forge.
- * `expiresSeconds` is clamped to Forge's valid range `[60, 3600]` seconds when provided.
- */
 export async function storageGetSignedUrl(
   relKey: string,
-  expiresSeconds?: number,
+  expiresSeconds = 600,
 ): Promise<string> {
-  const { forgeUrl, forgeKey } = getForgeConfig();
   const key = normalizeKey(relKey);
+  const clamped = Math.min(3600, Math.max(60, Math.floor(expiresSeconds)));
+  const mode = getStorageBackendMode();
 
+  if (mode === "aws_s3") {
+    const { client, bucket, prefix } = getAwsS3Client();
+    const cmd = new GetObjectCommand({ Bucket: bucket, Key: `${prefix}${key}` });
+    return getSignedUrl(client, cmd, { expiresIn: clamped });
+  }
+
+  if (mode === "local_disk") {
+    return `/manus-storage/${key}`;
+  }
+
+  const { forgeUrl, forgeKey } = getForgeConfig();
   const getUrl = new URL("v1/storage/presign/get", forgeUrl + "/");
   getUrl.searchParams.set("path", key);
-  if (
-    typeof expiresSeconds === "number" &&
-    Number.isFinite(expiresSeconds) &&
-    expiresSeconds > 0
-  ) {
-    const clamped = Math.min(3600, Math.max(60, Math.floor(expiresSeconds)));
-    getUrl.searchParams.set("expires", String(clamped));
-  }
+  getUrl.searchParams.set("expires", String(clamped));
 
   const resp = await fetch(getUrl, {
     headers: { Authorization: `Bearer ${forgeKey}` },
   });
-
   if (!resp.ok) {
     const msg = await resp.text().catch(() => resp.statusText);
     throw new Error(`Storage signed URL failed (${resp.status}): ${msg}`);
   }
-
   const { url } = (await resp.json()) as { url: string };
   if (!url) throw new Error("Storage did not return a download URL");
   return url;

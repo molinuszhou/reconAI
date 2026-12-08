@@ -1,0 +1,22 @@
+{
+  email {$ACME_EMAIL:admin@example.com}
+}
+
+{$SITE_ADDRESS::80} {
+  encode zstd gzip
+
+  # Allow large .las/.ply point clouds and multi-photo photogrammetry uploads
+  request_body {
+    max_size 250MB
+  }
+
+  # WebRTC WHEP live video proxy -> MediaMTX (same-origin HTTPS avoids mixed-content blocks)
+  handle_path /whep/* {
+    reverse_proxy mediamtx:8889
+  }
+
+  # Main Recon AI Web Portal, tRPC API, WPML KMZ, and OGC 3D Tiles 1.1 server
+  handle {
+    reverse_proxy web:3000
+  }
+}

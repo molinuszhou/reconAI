@@ -213,14 +213,31 @@ const normalizeToolChoice = (
 };
 
 const platformApiBase = () => {
-  if (!ENV.forgeApiUrl.trim()) throw new Error("MANUS_API_URL is not configured");
+  const customBase = (process.env.LLM_API_BASE || process.env.OPENAI_API_BASE || "").trim();
+  const customKey = (process.env.LLM_API_KEY || process.env.OPENAI_API_KEY || "").trim();
+  if (customKey && (!ENV.forgeApiKey || process.env.LLM_API_KEY?.trim())) {
+    return (customBase || "https://api.openai.com/v1").replace(/\/$/, "");
+  }
+  if (!ENV.forgeApiUrl.trim()) throw new Error("MANUS_API_URL or LLM_API_KEY is not configured");
   return ENV.forgeApiUrl.replace(/\/$/, "");
 };
-const resolveApiUrl = () => `${platformApiBase()}/v1/chat/completions`;
+const resolveApiUrl = () => {
+  const base = platformApiBase();
+  return base.endsWith("/v1") || base.endsWith("/openai")
+    ? `${base}/chat/completions`
+    : `${base}/v1/chat/completions`;
+};
+
+const resolveApiKey = () => {
+  if (process.env.LLM_API_KEY?.trim()) return process.env.LLM_API_KEY.trim();
+  if (ENV.forgeApiKey) return ENV.forgeApiKey;
+  if (process.env.OPENAI_API_KEY?.trim()) return process.env.OPENAI_API_KEY.trim();
+  return "";
+};
 
 const assertApiKey = () => {
-  if (!ENV.forgeApiKey) {
-    throw new Error("MANUS_API_KEY is not configured");
+  if (!resolveApiKey()) {
+    throw new Error("Neither LLM_API_KEY nor MANUS_API_KEY is configured");
   }
 };
 
@@ -364,7 +381,9 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
   };
 
   if (model) {
-    payload.model = model;
+    payload.model = process.env.LLM_MODEL?.trim() || model;
+  } else if (process.env.LLM_MODEL?.trim()) {
+    payload.model = process.env.LLM_MODEL.trim();
   }
 
   if (tools && tools.length > 0) {
@@ -406,7 +425,7 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      authorization: `Bearer ${ENV.forgeApiKey}`,
+      authorization: `Bearer ${resolveApiKey()}`,
     },
     body: JSON.stringify(payload),
   });
@@ -439,7 +458,7 @@ export async function listLLMModels(): Promise<ModelsResponse> {
   const url = `${platformApiBase()}/v1/models`;
 
   const response = await fetchWithBackoff(url, {
-    headers: { authorization: `Bearer ${ENV.forgeApiKey}` },
+    headers: { authorization: `Bearer ${resolveApiKey()}` },
   });
 
   if (!response.ok) {

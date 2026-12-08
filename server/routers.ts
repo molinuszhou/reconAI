@@ -1682,7 +1682,9 @@ export const appRouter = router({
             photosPayload.push({ name: p.name, image_base64: p.imageBase64 });
           }
         } else {
-          const localOrigin = `http://127.0.0.1:${process.env.PORT || 3000}`;
+          const localOrigin = (
+            process.env.INTERNAL_WEB_URL || `http://127.0.0.1:${process.env.PORT || 3000}`
+          ).replace(/\/$/, "");
           for (const sample of CURATED_SAMPLE_IMAGES.slice(0, 6)) {
             const resolvedUrl = sample.imageUrl.startsWith("/")
               ? `${localOrigin}${sample.imageUrl}`
@@ -1775,9 +1777,8 @@ export const appRouter = router({
         let extractedVectorCount = 0;
         if (input.autoExtractVectors) {
           const plyPath = path.resolve(
-            process.cwd(),
-            "cv-detector-service",
-            "published_models",
+            process.env.PUBLISHED_MODELS_DIR ||
+              path.join(process.cwd(), "cv-detector-service", "published_models"),
             job.jobCode,
             "cloud.ply"
           );

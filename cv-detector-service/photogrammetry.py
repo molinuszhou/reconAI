@@ -18,6 +18,7 @@ import base64
 import io
 import json
 import math
+import os
 import struct
 import time
 import urllib.request
@@ -29,7 +30,9 @@ import numpy as np
 from PIL import Image
 from pydantic import BaseModel, Field
 
-PUBLISHED_ROOT = Path(__file__).parent / "published_models"
+PUBLISHED_ROOT = Path(
+    os.environ.get("PUBLISHED_MODELS_DIR", str(Path(__file__).parent / "published_models"))
+)
 PUBLISHED_ROOT.mkdir(parents=True, exist_ok=True)
 
 
