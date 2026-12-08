@@ -111,3 +111,13 @@ temp/
 
 # Manus version file (auto-generated, not part of source)
 client/public/__manus__/version.json
+
+# Python Stage-1 CV runtime artifacts & downloaded model weights
+**/__pycache__/
+*.pyc
+cv-detector-service/weights/*.pt
+cv-detector-service/weights/*.ts
+cv-detector-service/weights/*.onnx
+cv-detector-service/*.pt
+cv-detector-service/*.ts
+yoloe11_vlm_benchmark.png

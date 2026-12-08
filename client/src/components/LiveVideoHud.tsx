@@ -486,7 +486,12 @@ export const LiveVideoHud: React.FC<LiveVideoHudProps> = ({
               <Radio className="w-2.5 h-2.5 text-sky-400 shrink-0" /> {slopeNo}
               {showAiOverlay && cvMeta.online && (
                 <span className="px-1 rounded bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 text-[8px]">
-                  {cvMeta.engine === "yolo11_ultralytics" ? "YOLO11" : "OpenCV-CV"} ·{" "}
+                  {cvMeta.engine === "yolo11_ultralytics"
+                    ? "YOLO11"
+                    : cvMeta.engine === "yoloe_11s_open_vocab"
+                      ? "YOLOE-11s"
+                      : "OpenCV-CV"}{" "}
+                  ·{" "}
                   {detections.length} 框 · {cvMeta.inferenceMs.toFixed(0)}ms
                 </span>
               )}

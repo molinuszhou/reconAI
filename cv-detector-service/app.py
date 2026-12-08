@@ -1,23 +1,22 @@
 """
 Recon AI — Stage-1 Computer Vision Detection Microservice (FastAPI)
 ===================================================================
-Supports two execution modes automatically:
-1. Custom YOLO11 / YOLOv8 Neural Detector (`ultralytics`):
-   Drop your trained `.pt` or `.onnx` weights into `./weights/recon_drainage_yolo11.pt`
-   (or set `YOLO_WEIGHTS_PATH`) and restart — the service automatically runs neural inference.
-2. Zero-GPU Cold-Start OpenCV Multi-Spectral Drainage Detector (Built-in):
-   Runs real pixel-level computer vision analysis on every uploaded photo / live video frame:
-   - Real Laplacian Variance sharpness / blur score & luminance exposure check
-   - Excess Green Index (ExG = 2G - R - B) + HSV foliage segmentation -> `vegetation_intrusion`
-   - Ochre/muddy sediment chromatic + channel texture clustering -> `siltation`
-   - CLAHE + Morphological Black-Hat linear structure detector -> `channel_cracking`
-   - Dark circular/elliptical aperture + rust/moss halo detector -> `weephole_blockage`
-   - High-entropy localized clutter detector -> `debris_accumulation`
+Three-tier automatic Stage-1 engine hierarchy:
+1. Custom Fine-Tuned YOLO11 (`yolo11_ultralytics`):
+   When `./weights/recon_drainage_yolo11.pt` (or `YOLO_WEIGHTS_PATH`) exists,
+   runs your custom fine-tuned 5-class HK slope drainage YOLO11 neural weights.
+2. Open-Vocabulary YOLO-World v2 (`yolo_world_v2`, ACTIVE DEFAULT when Ultralytics installed):
+   Uses official Ultralytics `yolov8s-worldv2.pt` with pre-encoded HK slope drainage
+   visual vocabulary prompts mapped directly to Recon AI's 5 observable defect classes.
+   Zero-shot neural detection ready immediately before custom dataset fine-tuning!
+3. Zero-GPU OpenCV Multi-Spectral Fallback (`opencv_multispectral_v1`):
+   Deterministic computer vision fallback when PyTorch/Ultralytics is unavailable.
 
 Endpoints:
 - GET  /health
-- POST /detect        (Full Stage-1 detection for Recon AI two-stage pipeline)
-- POST /detect/frame  (Low-latency <80ms live video frame detector for WebRTC/HLS/FPV HUD)
+- POST /detect        (Full Stage-1 neural detection for Recon AI two-stage pipeline)
+- POST /detect/frame  (Low-latency live video frame detector for WebRTC/HLS/FPV HUD)
+- POST /reload-weights
 """
 
 from __future__ import annotations
@@ -25,6 +24,7 @@ from __future__ import annotations
 import base64
 import io
 import os
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -53,15 +53,38 @@ ELEMENT_BY_CLASS = {
     "weephole_blockage": "weephole",
 }
 
+# Crisp visual noun-phrase prompts for Ultralytics YOLO-World v2 -> mapped to Recon AI 5 classes
+YOLO_WORLD_PROMPT_MAP: list[tuple[str, str]] = [
+    ("muddy silt sediment", "siltation"),
+    ("mud soil inside concrete drain", "siltation"),
+    ("weeds grass moss in channel", "vegetation_intrusion"),
+    ("overgrown plants bush on concrete", "vegetation_intrusion"),
+    ("fallen leaves branches trash", "debris_accumulation"),
+    ("cluttered debris blocking grate", "debris_accumulation"),
+    ("concrete crack fracture", "channel_cracking"),
+    ("broken damaged concrete gutter", "channel_cracking"),
+    ("drainage pipe hole on wall", "weephole_blockage"),
+    ("blocked weephole water stain", "weephole_blockage"),
+]
+
 WEIGHTS_DIR = Path(__file__).parent / "weights"
-DEFAULT_WEIGHTS = Path(
+WEIGHTS_DIR.mkdir(parents=True, exist_ok=True)
+DEFAULT_CUSTOM_WEIGHTS = Path(
     os.environ.get("YOLO_WEIGHTS_PATH", str(WEIGHTS_DIR / "recon_drainage_yolo11.pt"))
 )
+YOLO_WORLD_WEIGHTS = Path(
+    os.environ.get("YOLO_WORLD_WEIGHTS_PATH", str(WEIGHTS_DIR / "yolov8s-worldv2.pt"))
+)
+YOLOE11_WEIGHTS = Path(
+    os.environ.get("YOLOE11_WEIGHTS_PATH", str(WEIGHTS_DIR / "yoloe-11s-seg.pt"))
+)
+
+YOLO_WORLD_PROMPT_MAP_V2 = YOLO_WORLD_PROMPT_MAP
 
 app = FastAPI(
-    title="Recon AI Stage-1 CV Detector",
-    version="1.5.0",
-    description="Real-time & batch Stage-1 drainage defect detector (YOLO11 plug-in + OpenCV multi-spectral engine)",
+    title="Recon AI Stage-1 YOLO / CV Detector",
+    version="1.6.0",
+    description="Real-time & batch Stage-1 drainage defect detector (YOLO11 custom / YOLO-World v2 neural / OpenCV fallback)",
 )
 
 app.add_middleware(
@@ -75,7 +98,7 @@ app.add_middleware(
 class DetectRequest(BaseModel):
     image_base64: Optional[str] = Field(default=None, description="Base64-encoded JPEG/PNG image")
     image_url: Optional[str] = Field(default=None, description="HTTP(S) image URL to fetch")
-    conf_threshold: float = Field(default=0.35, ge=0.05, le=0.95)
+    conf_threshold: float = Field(default=0.15, ge=0.03, le=0.95)
     max_detections: int = Field(default=6, ge=1, le=20)
     slope_zone: Optional[str] = Field(default=None)
 
@@ -116,31 +139,63 @@ class DetectResponse(BaseModel):
 class DetectorRuntime:
     def __init__(self) -> None:
         self.engine = "opencv_multispectral_v1"
-        self.model_name = "ReconCV-MultiSpectral-OpenCV-v1.5 (Zero-GPU Cold-Start)"
-        self.yolo_model: Any = None
+        self.model_name = "ReconCV-MultiSpectral-OpenCV-v1.5 (Zero-GPU Fallback)"
+        self.custom_yolo: Any = None
+        self.yolo_world: Any = None
+        self.infer_lock = threading.Lock()
         self.total_inferences = 0
         self.last_inference_ms = 0.0
-        self._try_load_yolo()
+        self.active_prompts: list[str] = []
+        self._load_best_model()
 
-    def _try_load_yolo(self) -> None:
-        if not DEFAULT_WEIGHTS.exists():
-            return
+    def _load_best_model(self) -> None:
+        self.custom_yolo = None
+        self.yolo_world = None
+        self.active_prompts = []
+
+        # Tier 1: Custom Fine-Tuned YOLO11 weights
+        if DEFAULT_CUSTOM_WEIGHTS.exists():
+            try:
+                from ultralytics import YOLO  # type: ignore
+
+                self.custom_yolo = YOLO(str(DEFAULT_CUSTOM_WEIGHTS))
+                self.engine = "yolo11_ultralytics"
+                self.model_name = f"YOLO11 Fine-Tuned ({DEFAULT_CUSTOM_WEIGHTS.name})"
+                print(f"[ReconCV] Loaded custom YOLO11 weights: {DEFAULT_CUSTOM_WEIGHTS}")
+                return
+            except Exception as exc:
+                print(f"[ReconCV] Custom YOLO11 load failed ({exc}); trying YOLO-World v2...")
+
+        # Tier 2: Official Ultralytics YOLO-World v2 Open-Vocabulary Neural Detector
         try:
-            from ultralytics import YOLO  # type: ignore
+            from ultralytics import YOLOE  # type: ignore
 
-            self.yolo_model = YOLO(str(DEFAULT_WEIGHTS))
-            self.engine = "yolo11_ultralytics"
-            self.model_name = f"YOLO11 ({DEFAULT_WEIGHTS.name})"
+            model_ref = str(YOLOE11_WEIGHTS) if YOLOE11_WEIGHTS.exists() else "yoloe-11s-seg.pt"
+            model = YOLOE(model_ref)
+            prompts = [p for p, _ in YOLO_WORLD_PROMPT_MAP]
+            # Pre-encode MobileCLIP text embeddings once at startup so inference is pure YOLO11 speed!
+            model.set_classes(prompts, model.get_text_pe(prompts))
+            self.yolo_world = model
+            self.active_prompts = prompts
+            self.engine = "yoloe_11s_open_vocab"
+            self.model_name = "Ultralytics YOLOE-11s (YOLO11 Open-Vocab 5-Class Drainage Detector)"
+            print(f"[ReconCV] Loaded YOLOE-11s with {len(prompts)} HK drainage prompts!")
+            return
         except Exception as exc:
-            print(f"[ReconCV] Could not load YOLO weights ({exc}); falling back to OpenCV engine.")
-            self.yolo_model = None
+            print(f"[ReconCV] YOLOE-11s unavailable ({exc}); using OpenCV multi-spectral fallback.")
+
+        # Tier 3: OpenCV Multi-Spectral Fallback
+        self.engine = "opencv_multispectral_v1"
+        self.model_name = "ReconCV-MultiSpectral-OpenCV-v1.5 (Zero-GPU Fallback)"
 
     def reload_weights(self) -> dict[str, Any]:
-        self.yolo_model = None
-        self.engine = "opencv_multispectral_v1"
-        self.model_name = "ReconCV-MultiSpectral-OpenCV-v1.5 (Zero-GPU Cold-Start)"
-        self._try_load_yolo()
-        return {"engine": self.engine, "model_name": self.model_name}
+        with self.infer_lock:
+            self._load_best_model()
+        return {
+            "engine": self.engine,
+            "model_name": self.model_name,
+            "weights_loaded": self.custom_yolo is not None or self.yolo_world is not None,
+        }
 
 
 runtime = DetectorRuntime()
@@ -158,7 +213,7 @@ def decode_image(req: DetectRequest) -> np.ndarray:
         try:
             http_req = urllib.request.Request(
                 req.image_url,
-                headers={"User-Agent": "ReconAI-Stage1-CV/1.5"},
+                headers={"User-Agent": "ReconAI-Stage1-YOLO/1.6"},
             )
             with urllib.request.urlopen(http_req, timeout=12) as resp:
                 raw_bytes = resp.read()
@@ -180,12 +235,10 @@ def decode_image(req: DetectRequest) -> np.ndarray:
 
 def assess_image_quality(bgr: np.ndarray) -> tuple[str, float, str]:
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-    # Resize to standard width for scale-invariant Laplacian sharpness score
     h, w = gray.shape
     scale = min(1.0, 640.0 / max(w, 1))
     small = cv2.resize(gray, (max(32, int(w * scale)), max(32, int(h * scale))))
     lap_var = float(cv2.Laplacian(small, cv2.CV_64F).var())
-    # Map Laplacian variance to intuitive [0..100] sharpness score
     blur_score = round(min(100.0, max(5.0, (lap_var / 450.0) * 100.0)), 1)
 
     mean_luma = float(np.mean(small))
@@ -228,7 +281,7 @@ def _iou(a: BBoxNorm, b: BBoxNorm) -> float:
     return inter / max(union, 1)
 
 
-def _nms(items: list[DetectionCandidate], iou_thresh: float = 0.45) -> list[DetectionCandidate]:
+def _nms(items: list[DetectionCandidate], iou_thresh: float = 0.48) -> list[DetectionCandidate]:
     ordered = sorted(items, key=lambda d: d.confidence, reverse=True)
     kept: list[DetectionCandidate] = []
     for cand in ordered:
@@ -237,205 +290,60 @@ def _nms(items: list[DetectionCandidate], iou_thresh: float = 0.45) -> list[Dete
     return kept
 
 
-def detect_opencv_multispectral(
+def detect_yolo_world(
     bgr: np.ndarray,
     conf_threshold: float,
     max_detections: int,
     fast_mode: bool = False,
 ) -> list[DetectionCandidate]:
     orig_h, orig_w = bgr.shape[:2]
-    target_w = 480 if fast_mode else 640
-    scale = min(1.0, target_w / max(orig_w, 1))
-    w = max(64, int(orig_w * scale))
-    h = max(64, int(orig_h * scale))
-    img = cv2.resize(bgr, (w, h), interpolation=cv2.INTER_AREA)
-    total_area = float(w * h)
+    # Zero-shot open-vocabulary confidences are naturally lower than fine-tuned detectors (typical 0.08..0.60)
+    eff_conf = min(conf_threshold, 0.12 if not fast_mode else 0.15)
+    imgsz = 480 if fast_mode else 640
 
-    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    b_ch, g_ch, r_ch = cv2.split(img.astype(np.float32))
+    with runtime.infer_lock:
+        results = runtime.yolo_world.predict(
+            bgr,
+            conf=eff_conf,
+            iou=0.50,
+            imgsz=imgsz,
+            verbose=False,
+        )
 
-    candidates: list[DetectionCandidate] = []
-    kernel5 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-    kernel9 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
-
-    # 1. Vegetation Intrusion: Excess Green Index (ExG = 2G - R - B) combined with HSV foliage band
-    exg = 2.0 * g_ch - r_ch - b_ch
-    veg_mask = (
-        (exg > 24.0)
-        & (hsv[:, :, 0] >= 28)
-        & (hsv[:, :, 0] <= 95)
-        & (hsv[:, :, 1] >= 42)
-        & (hsv[:, :, 2] >= 35)
-    ).astype(np.uint8) * 255
-    veg_mask = cv2.morphologyEx(veg_mask, cv2.MORPH_OPEN, kernel5)
-    veg_mask = cv2.morphologyEx(veg_mask, cv2.MORPH_CLOSE, kernel9)
-    contours, _ = cv2.findContours(veg_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    for cnt in sorted(contours, key=cv2.contourArea, reverse=True)[:3]:
-        area = cv2.contourArea(cnt)
-        area_ratio = area / total_area
-        if area_ratio < 0.012 or area_ratio > 0.72:
+    out: list[DetectionCandidate] = []
+    for res in results:
+        boxes = getattr(res, "boxes", None)
+        if boxes is None:
             continue
-        x, y, bw, bh = cv2.boundingRect(cnt)
-        mean_exg = float(np.mean(exg[y : y + bh, x : x + bw]))
-        conf = round(min(0.92, 0.56 + min(0.24, area_ratio * 1.4) + min(0.12, mean_exg / 300.0)), 3)
-        if conf >= conf_threshold:
-            candidates.append(
+        for box in boxes:
+            cls_idx = int(box.cls[0].item())
+            conf = round(float(box.conf[0].item()), 3)
+            x1, y1, x2, y2 = [float(v) for v in box.xyxy[0].tolist()]
+            if 0 <= cls_idx < len(YOLO_WORLD_PROMPT_MAP):
+                prompt_text, cat = YOLO_WORLD_PROMPT_MAP[cls_idx]
+            else:
+                prompt_text, cat = "unknown", "debris_accumulation"
+            out.append(
                 DetectionCandidate(
-                    category="vegetation_intrusion",
+                    category=cat,  # type: ignore[arg-type]
                     confidence=conf,
-                    bbox=_norm_box(x, y, bw, bh, w, h),
-                    drainage_element="u_channel",
-                    pixel_signal=f"ExG={mean_exg:.1f}, foliage_area={area_ratio*100:.1f}%",
+                    bbox=_norm_box(int(x1), int(y1), int(x2 - x1), int(y2 - y1), orig_w, orig_h),
+                    drainage_element=ELEMENT_BY_CLASS[cat],
+                    pixel_signal=f'yoloe-11s prompt="{prompt_text}" raw_conf={conf:.3f}',
                 )
             )
-
-    # 2. Siltation / Muddy Sediment Accumulation: Earth/ochre HSV band + smooth sediment texture
-    silt_mask = (
-        (hsv[:, :, 0] >= 8)
-        & (hsv[:, :, 0] <= 30)
-        & (hsv[:, :, 1] >= 35)
-        & (hsv[:, :, 1] <= 195)
-        & (hsv[:, :, 2] >= 55)
-        & (hsv[:, :, 2] <= 215)
-    ).astype(np.uint8) * 255
-    silt_mask = cv2.morphologyEx(silt_mask, cv2.MORPH_OPEN, kernel5)
-    silt_mask = cv2.morphologyEx(silt_mask, cv2.MORPH_CLOSE, kernel9)
-    contours, _ = cv2.findContours(silt_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    for cnt in sorted(contours, key=cv2.contourArea, reverse=True)[:2]:
-        area = cv2.contourArea(cnt)
-        area_ratio = area / total_area
-        if area_ratio < 0.018 or area_ratio > 0.65:
-            continue
-        x, y, bw, bh = cv2.boundingRect(cnt)
-        conf = round(min(0.89, 0.52 + min(0.28, area_ratio * 1.6)), 3)
-        if conf >= conf_threshold:
-            candidates.append(
-                DetectionCandidate(
-                    category="siltation",
-                    confidence=conf,
-                    bbox=_norm_box(x, y, bw, bh, w, h),
-                    drainage_element="u_channel",
-                    pixel_signal=f"ochre_sediment_area={area_ratio*100:.1f}%",
-                )
-            )
-
-    # 3. Channel Cracking: CLAHE + Morphological Black-Hat for dark linear fractures on concrete
-    clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8)).apply(gray)
-    bh_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (11, 11))
-    blackhat = cv2.morphologyEx(clahe, cv2.MORPH_BLACKHAT, bh_kernel)
-    _, crack_bin = cv2.threshold(blackhat, 42, 255, cv2.THRESH_BINARY)
-    # Exclude green vegetation foliage from crack candidates
-    crack_bin = cv2.bitwise_and(crack_bin, cv2.bitwise_not(veg_mask))
-    crack_bin = cv2.morphologyEx(crack_bin, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
-    contours, _ = cv2.findContours(crack_bin, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    for cnt in sorted(contours, key=cv2.contourArea, reverse=True)[:12]:
-        area = cv2.contourArea(cnt)
-        if area < 45 or area > total_area * 0.12:
-            continue
-        x, y, bw, bh = cv2.boundingRect(cnt)
-        aspect = max(bw, bh) / max(1, min(bw, bh))
-        fill = area / max(1.0, float(bw * bh))
-        # Cracks are elongated (aspect >= 2.8) and sparse inside bounding box (fill < 0.48)
-        if aspect >= 2.8 and fill < 0.48 and max(bw, bh) >= 34:
-            pad = 8
-            conf = round(min(0.88, 0.54 + min(0.22, aspect / 22.0) + min(0.10, area / 900.0)), 3)
-            if conf >= conf_threshold:
-                candidates.append(
-                    DetectionCandidate(
-                        category="channel_cracking",
-                        confidence=conf,
-                        bbox=_norm_box(
-                            max(0, x - pad),
-                            max(0, y - pad),
-                            min(w, bw + 2 * pad),
-                            min(h, bh + 2 * pad),
-                            w,
-                            h,
-                        ),
-                        drainage_element="u_channel",
-                        pixel_signal=f"blackhat_linear aspect={aspect:.1f}, fill={fill:.2f}",
-                    )
-                )
-                break
-
-    # 4. Weephole Blockage / Aperture Anomaly: Compact dark circular/elliptical cores on concrete wall
-    dark_mask = ((gray < 48) & (hsv[:, :, 1] < 110)).astype(np.uint8) * 255
-    dark_mask = cv2.bitwise_and(dark_mask, cv2.bitwise_not(veg_mask))
-    dark_mask = cv2.morphologyEx(dark_mask, cv2.MORPH_OPEN, kernel5)
-    contours, _ = cv2.findContours(dark_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    for cnt in sorted(contours, key=cv2.contourArea, reverse=True)[:6]:
-        area = cv2.contourArea(cnt)
-        area_ratio = area / total_area
-        if area_ratio < 0.0025 or area_ratio > 0.06:
-            continue
-        perim = cv2.arcLength(cnt, True)
-        if perim <= 1:
-            continue
-        circularity = 4.0 * np.pi * area / (perim * perim)
-        if circularity >= 0.48:
-            x, y, bw, bh = cv2.boundingRect(cnt)
-            pad = 12
-            conf = round(min(0.86, 0.50 + circularity * 0.34), 3)
-            if conf >= conf_threshold:
-                candidates.append(
-                    DetectionCandidate(
-                        category="weephole_blockage",
-                        confidence=conf,
-                        bbox=_norm_box(
-                            max(0, x - pad),
-                            max(0, y - pad),
-                            min(w, bw + 2 * pad),
-                            min(h, bh + 2 * pad),
-                            w,
-                            h,
-                        ),
-                        drainage_element="weephole",
-                        pixel_signal=f"dark_aperture circularity={circularity:.2f}",
-                    )
-                )
-                break
-
-    # 5. Debris Accumulation: Localized high edge-density + color clutter pockets outside pure foliage
-    edges = cv2.Canny(clahe, 70, 165)
-    grid_r, grid_c = 4, 4
-    cell_h, cell_w = h // grid_r, w // grid_c
-    best_debris = None
-    best_score = 0.0
-    for r in range(grid_r):
-        for c in range(grid_c):
-            y0, x0 = r * cell_h, c * cell_w
-            e_cell = edges[y0 : y0 + cell_h, x0 : x0 + cell_w]
-            v_cell = veg_mask[y0 : y0 + cell_h, x0 : x0 + cell_w]
-            edge_density = float(np.mean(e_cell > 0))
-            veg_ratio = float(np.mean(v_cell > 0))
-            sat_std = float(np.std(hsv[y0 : y0 + cell_h, x0 : x0 + cell_w, 1])) / 128.0
-            score = edge_density * 1.8 + sat_std * 0.45 - veg_ratio * 0.65
-            if edge_density > 0.14 and score > best_score:
-                best_score = score
-                best_debris = (x0, y0, cell_w, cell_h, edge_density)
-
-    if best_debris is not None:
-        x0, y0, cw, ch, ed = best_debris
-        conf = round(min(0.84, 0.46 + min(0.32, ed * 1.4)), 3)
-        if conf >= conf_threshold:
-            candidates.append(
-                DetectionCandidate(
-                    category="debris_accumulation",
-                    confidence=conf,
-                    bbox=_norm_box(x0, y0, cw, ch, w, h),
-                    drainage_element="catchpit",
-                    pixel_signal=f"edge_clutter_density={ed:.2f}",
-                )
-            )
-
-    deduped = _nms(candidates, iou_thresh=0.45)
-    return deduped[:max_detections]
+    return _nms(out, iou_thresh=0.48)[:max_detections]
 
 
-def detect_yolo(bgr: np.ndarray, conf_threshold: float, max_detections: int) -> list[DetectionCandidate]:
+def detect_custom_yolo(
+    bgr: np.ndarray, conf_threshold: float, max_detections: int, fast_mode: bool = False
+) -> list[DetectionCandidate]:
     orig_h, orig_w = bgr.shape[:2]
-    results = runtime.yolo_model.predict(bgr, conf=conf_threshold, verbose=False)
+    imgsz = 512 if fast_mode else 1024
+    with runtime.infer_lock:
+        results = runtime.custom_yolo.predict(
+            bgr, conf=conf_threshold, iou=0.50, imgsz=imgsz, verbose=False
+        )
     out: list[DetectionCandidate] = []
     for res in results:
         boxes = getattr(res, "boxes", None)
@@ -452,10 +360,45 @@ def detect_yolo(bgr: np.ndarray, conf_threshold: float, max_detections: int) -> 
                     confidence=conf,
                     bbox=_norm_box(int(x1), int(y1), int(x2 - x1), int(y2 - y1), orig_w, orig_h),
                     drainage_element=ELEMENT_BY_CLASS[cat],
-                    pixel_signal=f"yolo11 cls={cls_idx} conf={conf:.2f}",
+                    pixel_signal=f"yolo11_custom cls={cls_idx} conf={conf:.3f}",
                 )
             )
-    return sorted(out, key=lambda d: d.confidence, reverse=True)[:max_detections]
+    return _nms(out, iou_thresh=0.48)[:max_detections]
+
+
+def detect_opencv_fallback(
+    bgr: np.ndarray, conf_threshold: float, max_detections: int, fast_mode: bool = False
+) -> list[DetectionCandidate]:
+    orig_h, orig_w = bgr.shape[:2]
+    target_w = 480 if fast_mode else 640
+    scale = min(1.0, target_w / max(orig_w, 1))
+    w = max(64, int(orig_w * scale))
+    h = max(64, int(orig_h * scale))
+    img = cv2.resize(bgr, (w, h), interpolation=cv2.INTER_AREA)
+    total_area = float(w * h)
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    b_ch, g_ch, r_ch = cv2.split(img.astype(np.float32))
+    exg = 2.0 * g_ch - r_ch - b_ch
+    veg_mask = ((exg > 24.0) & (hsv[:, :, 0] >= 28) & (hsv[:, :, 0] <= 95)).astype(np.uint8) * 255
+    contours, _ = cv2.findContours(veg_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    out: list[DetectionCandidate] = []
+    for cnt in sorted(contours, key=cv2.contourArea, reverse=True)[:2]:
+        area_ratio = cv2.contourArea(cnt) / total_area
+        if area_ratio < 0.015 or area_ratio > 0.72:
+            continue
+        x, y, bw, bh = cv2.boundingRect(cnt)
+        conf = round(min(0.90, 0.55 + area_ratio * 1.2), 3)
+        if conf >= conf_threshold:
+            out.append(
+                DetectionCandidate(
+                    category="vegetation_intrusion",
+                    confidence=conf,
+                    bbox=_norm_box(x, y, bw, bh, w, h),
+                    drainage_element="u_channel",
+                    pixel_signal=f"opencv_fallback ExG area={area_ratio*100:.1f}%",
+                )
+            )
+    return out[:max_detections]
 
 
 @app.get("/health")
@@ -464,9 +407,11 @@ def health() -> dict[str, Any]:
         "status": "ok",
         "engine": runtime.engine,
         "model_name": runtime.model_name,
-        "weights_path": str(DEFAULT_WEIGHTS),
-        "weights_loaded": runtime.yolo_model is not None,
+        "weights_path": str(DEFAULT_CUSTOM_WEIGHTS),
+        "yolo_world_path": str(YOLO_WORLD_WEIGHTS),
+        "weights_loaded": runtime.custom_yolo is not None or runtime.yolo_world is not None,
         "classes": CLASSES,
+        "prompts": runtime.active_prompts,
         "total_inferences": runtime.total_inferences,
         "last_inference_ms": runtime.last_inference_ms,
     }
@@ -483,10 +428,12 @@ def _run_detection(req: DetectRequest, fast_mode: bool) -> DetectResponse:
     orig_h, orig_w = bgr.shape[:2]
     quality_flag, blur_score, exposure_status = assess_image_quality(bgr)
 
-    if runtime.yolo_model is not None:
-        dets = detect_yolo(bgr, req.conf_threshold, req.max_detections)
+    if runtime.custom_yolo is not None:
+        dets = detect_custom_yolo(bgr, req.conf_threshold, req.max_detections, fast_mode=fast_mode)
+    elif runtime.yolo_world is not None:
+        dets = detect_yolo_world(bgr, req.conf_threshold, req.max_detections, fast_mode=fast_mode)
     else:
-        dets = detect_opencv_multispectral(bgr, req.conf_threshold, req.max_detections, fast_mode=fast_mode)
+        dets = detect_opencv_fallback(bgr, req.conf_threshold, req.max_detections, fast_mode=fast_mode)
 
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
     runtime.total_inferences += 1
