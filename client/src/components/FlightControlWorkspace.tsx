@@ -1705,6 +1705,11 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
               <ArrowLeft className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">门户</span>
             </Link>
+            <img
+              src="/brand/reconai-icon.png"
+              alt="Recon AI"
+              className="w-7 h-7 object-contain shrink-0"
+            />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="font-semibold text-sm tracking-tight text-white">

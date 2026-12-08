@@ -154,9 +154,16 @@ export default function Reports() {
           <article className="print-full bg-white border border-[#DCE3EC] rounded-lg p-6 sm:p-8 space-y-6 shadow-xs">
             {/* Official Document Header */}
             <div className="border-b-2 border-[#0E1B2A] pb-4 flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <div className="font-mono text-[11px] tracking-wider uppercase text-[#0D7A7A] font-semibold">
-                  RECON AI MVP v1.5 · GEOGUIDE 5 APPENDIX B DRAFT RECORD
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <img
+                    src="/brand/reconai-horizontal-light.png"
+                    alt="Recon AI"
+                    className="h-9 w-auto object-contain"
+                  />
+                  <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-[#E8F3F3] text-[#0D7A7A] border border-[#0D7A7A]/20 font-semibold uppercase tracking-wider">
+                    MVP v1.5 · GEOGUIDE 5 APPENDIX B DRAFT
+                  </span>
                 </div>
                 <h2 className="text-xl font-bold text-[#0E1B2A] mt-1">
                   香港人造斜坡日常维护视觉巡检记录草案（附录 B 排水专项）

@@ -18,7 +18,8 @@ import {
 } from "lucide-react";
 
 const LOGO_URL =
-  "https://files.manuscdn.com/user_upload_by_module/session_file/310519663822151156/xgFRHHTTugAnihXP.png";
+  "/brand/reconai-icon.png";
+const LOGO_HORIZONTAL_DARK = "/brand/reconai-horizontal-dark.png";
 
 const NAV_ITEMS = [
   { path: "/", label: "总览与试点看板", sub: "Portfolio", icon: LayoutDashboard },
@@ -54,21 +55,15 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
     <div className="min-h-screen flex bg-[#F5F7F9] text-[#0E1B2A]">
       {/* Desktop Left Navigation Rail — Harbour Slate */}
       <aside className="no-print hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-[#0E1B2A] text-slate-200 border-r border-[#1D324A] z-30">
-        <div className="px-5 py-4 border-b border-[#1D324A] flex items-center gap-3">
+        <div className="px-4 py-3.5 border-b border-[#1D324A] flex items-center justify-between gap-2">
           <img
-            src={LOGO_URL}
-            alt="Recon AI"
-            className="w-9 h-9 rounded-md object-cover border border-white/15 bg-[#142538]"
+            src={LOGO_HORIZONTAL_DARK}
+            alt="Recon AI — Intelligent Slope Inspection System"
+            className="h-11 w-auto max-w-[188px] object-contain"
           />
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="font-semibold text-[15px] tracking-tight text-white">Recon AI</span>
-              <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#D96B27]/20 text-[#F4A261] border border-[#D96B27]/40">
-                v1.5
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-400 truncate">香港智慧边坡排水巡检平台</p>
-          </div>
+          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#D96B27]/20 text-[#F4A261] border border-[#D96B27]/40 shrink-0">
+            v1.5
+          </span>
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
@@ -136,11 +131,11 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
           <div className="relative w-72 max-w-[85vw] bg-[#0E1B2A] text-slate-200 flex flex-col h-full z-10">
             <div className="px-4 py-4 border-b border-[#1D324A] flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <img src={LOGO_URL} alt="Recon AI" className="w-8 h-8 rounded" />
-                <div>
-                  <div className="font-semibold text-white text-sm">Recon AI MVP v1.5</div>
-                  <div className="text-[11px] text-slate-400">香港智慧边坡排水巡检</div>
-                </div>
+                <img
+                  src={LOGO_HORIZONTAL_DARK}
+                  alt="Recon AI"
+                  className="h-9 w-auto object-contain"
+                />
               </div>
               <button
                 onClick={() => setMobileOpen(false)}
