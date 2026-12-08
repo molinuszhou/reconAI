@@ -71,7 +71,7 @@ export default function Reports() {
             <button
               type="button"
               onClick={handlePrintPdf}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#0E1B2A] text-white text-xs font-medium hover:bg-[#1B314C]"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#081224] text-white text-xs font-medium hover:bg-[#1B314C]"
             >
               <Printer className="w-3.5 h-3.5" />
               打印 / 另存 PDF
@@ -86,9 +86,9 @@ export default function Reports() {
                   reviewerRole,
                 })
               }
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-white border border-[#DCE3EC] text-[#0E1B2A] text-xs font-medium hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-white border border-[#D8E4F2] text-[#081224] text-xs font-medium hover:bg-slate-50"
             >
-              <FileDown className="w-3.5 h-3.5 text-[#0D7A7A]" />
+              <FileDown className="w-3.5 h-3.5 text-[#0284C7]" />
               导出 CSV 明细
             </a>
             <a
@@ -101,9 +101,9 @@ export default function Reports() {
                   reviewerRole,
                 })
               }
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-white border border-[#DCE3EC] text-[#0E1B2A] text-xs font-medium hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-white border border-[#D8E4F2] text-[#081224] text-xs font-medium hover:bg-slate-50"
             >
-              <FileJson className="w-3.5 h-3.5 text-[#D96B27]" />
+              <FileJson className="w-3.5 h-3.5 text-[#0382F9]" />
               导出 JSON 档案
             </a>
           </>
@@ -112,7 +112,7 @@ export default function Reports() {
     >
       <div className="space-y-5">
         {/* Selector Controls (hidden on print) */}
-        <div className="no-print bg-white border border-[#DCE3EC] rounded-lg p-4 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+        <div className="no-print bg-white border border-[#D8E4F2] rounded-lg p-4 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
           <label className="space-y-1">
             <span className="text-[11px] font-medium text-[#334155]">选择巡检批次</span>
             <select
@@ -147,13 +147,13 @@ export default function Reports() {
 
         {/* Printable Engineering Report Sheet */}
         {isLoading || !draft ? (
-          <div className="p-8 bg-white border border-[#DCE3EC] rounded-lg text-center text-xs text-[#526275]">
+          <div className="p-8 bg-white border border-[#D8E4F2] rounded-lg text-center text-xs text-[#526275]">
             正在编译 Geoguide 5 附录 B 草案...
           </div>
         ) : (
-          <article className="print-full bg-white border border-[#DCE3EC] rounded-lg p-6 sm:p-8 space-y-6 shadow-xs">
+          <article className="print-full bg-white border border-[#D8E4F2] rounded-lg p-6 sm:p-8 space-y-6 shadow-xs">
             {/* Official Document Header */}
-            <div className="border-b-2 border-[#0E1B2A] pb-4 flex flex-wrap items-start justify-between gap-4">
+            <div className="border-b-2 border-[#081224] pb-4 flex flex-wrap items-start justify-between gap-4">
               <div className="space-y-1.5">
                 <div className="flex items-center gap-3 flex-wrap">
                   <img
@@ -161,11 +161,11 @@ export default function Reports() {
                     alt="Recon AI"
                     className="h-9 w-auto object-contain"
                   />
-                  <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-[#E8F3F3] text-[#0D7A7A] border border-[#0D7A7A]/20 font-semibold uppercase tracking-wider">
+                  <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-[#E8F4FF] text-[#0284C7] border border-[#0284C7]/20 font-semibold uppercase tracking-wider">
                     MVP v1.5 · GEOGUIDE 5 APPENDIX B DRAFT
                   </span>
                 </div>
-                <h2 className="text-xl font-bold text-[#0E1B2A] mt-1">
+                <h2 className="text-xl font-bold text-[#081224] mt-1">
                   香港人造斜坡日常维护视觉巡检记录草案（附录 B 排水专项）
                 </h2>
                 <p className="text-xs text-[#526275] mt-1">
@@ -173,7 +173,7 @@ export default function Reports() {
                 </p>
               </div>
               <div className="text-right font-mono text-xs space-y-0.5">
-                <div className="font-bold text-[#0E1B2A]">
+                <div className="font-bold text-[#081224]">
                   Slope No: {draft.slope?.slopeNo ?? "—"}
                 </div>
                 <div className="text-[#526275]">Batch: {draft.inspection.batchCode}</div>
@@ -189,19 +189,19 @@ export default function Reports() {
 
             {/* Section 1: Slope & Mission Metadata */}
             <section className="space-y-2.5">
-              <h3 className="text-xs font-bold uppercase tracking-wide text-[#0E1B2A] border-l-4 border-[#D96B27] pl-2.5">
+              <h3 className="text-xs font-bold uppercase tracking-wide text-[#081224] border-l-4 border-[#0382F9] pl-2.5">
                 一、斜坡基本信息与无人机采集概况 (Slope & Acquisition Metadata)
               </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs border border-[#DCE3EC] rounded-md p-3.5 bg-[#FAFBFD]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs border border-[#D8E4F2] rounded-md p-3.5 bg-[#FAFBFD]">
                 <div>
                   <div className="text-[10px] text-[#526275]">CEDD 斜坡编号 / 地区</div>
-                  <div className="font-mono font-semibold text-[#0E1B2A] mt-0.5">
+                  <div className="font-mono font-semibold text-[#081224] mt-0.5">
                     {draft.slope?.slopeNo} · {draft.slope?.district}
                   </div>
                 </div>
                 <div>
                   <div className="text-[10px] text-[#526275]">斜坡名称与权属</div>
-                  <div className="font-medium text-[#0E1B2A] mt-0.5">
+                  <div className="font-medium text-[#081224] mt-0.5">
                     {draft.slope?.name} (
                     {OWNERSHIP_LABELS[draft.slope?.ownership ?? ""]?.zh ?? draft.slope?.ownership})
                   </div>
@@ -214,27 +214,27 @@ export default function Reports() {
                 </div>
                 <div>
                   <div className="text-[10px] text-[#526275]">执飞大疆机型 / 飞手</div>
-                  <div className="font-medium text-[#0E1B2A] mt-0.5">
+                  <div className="font-medium text-[#081224] mt-0.5">
                     {draft.inspection.droneUsed} · {draft.inspection.pilotName}
                   </div>
                 </div>
                 <div>
                   <div className="text-[10px] text-[#526275]">维护责任方</div>
-                  <div className="text-[#0E1B2A] mt-0.5">{draft.slope?.responsibleParty}</div>
+                  <div className="text-[#081224] mt-0.5">{draft.slope?.responsibleParty}</div>
                 </div>
                 <div>
                   <div className="text-[10px] text-[#526275]">天气条件</div>
-                  <div className="text-[#0E1B2A] mt-0.5">{draft.inspection.weatherCondition}</div>
+                  <div className="text-[#081224] mt-0.5">{draft.inspection.weatherCondition}</div>
                 </div>
                 <div>
                   <div className="text-[10px] text-[#526275]">影像入库与覆盖率</div>
-                  <div className="font-mono text-[#0D7A7A] font-semibold mt-0.5">
+                  <div className="font-mono text-[#0284C7] font-semibold mt-0.5">
                     {draft.images.length} 张影像 · 覆盖 {draft.inspection.coverageScorePct}%
                   </div>
                 </div>
                 <div>
                   <div className="text-[10px] text-[#526275]">维护手册参考号</div>
-                  <div className="font-mono text-[#0E1B2A] mt-0.5">
+                  <div className="font-mono text-[#081224] mt-0.5">
                     {draft.slope?.maintenanceManualRef ?? "—"}
                   </div>
                 </div>
@@ -243,33 +243,33 @@ export default function Reports() {
 
             {/* Section 2: Geoguide 5 Appendix B Drainage Checklist Table */}
             <section className="space-y-2.5 print-break-avoid">
-              <h3 className="text-xs font-bold uppercase tracking-wide text-[#0E1B2A] border-l-4 border-[#0D7A7A] pl-2.5">
+              <h3 className="text-xs font-bold uppercase tracking-wide text-[#081224] border-l-4 border-[#0284C7] pl-2.5">
                 二、Geoguide 5 附录 B 表面排水设施检查表 (Surface Drainage Checklist)
               </h3>
-              <div className="overflow-x-auto border border-[#DCE3EC] rounded-md">
+              <div className="overflow-x-auto border border-[#D8E4F2] rounded-md">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="bg-[#0E1B2A] text-white">
+                    <tr className="bg-[#081224] text-white">
                       <th className="py-2 px-3 font-mono w-14">项次</th>
                       <th className="py-2 px-3">排水构件 (Geoguide 5 对应项)</th>
                       <th className="py-2 px-3">本次外部可见视觉观察结果</th>
                       <th className="py-2 px-3">不可观测边界与人工核查提示</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#DCE3EC]">
+                  <tbody className="divide-y divide-[#D8E4F2]">
                     {draft.checklistElements.map(row => (
                       <tr key={row.code} className="align-top">
-                        <td className="py-2.5 px-3 font-mono font-bold text-[#0E1B2A]">
+                        <td className="py-2.5 px-3 font-mono font-bold text-[#081224]">
                           {row.code}
                         </td>
                         <td className="py-2.5 px-3">
-                          <div className="font-semibold text-[#0E1B2A]">{row.zhName}</div>
+                          <div className="font-semibold text-[#081224]">{row.zhName}</div>
                           <div className="font-mono text-[10px] text-[#526275] mt-0.5">
                             {row.geoguideRef}
                           </div>
                         </td>
                         <td className="py-2.5 px-3">
-                          <div className="text-[#0E1B2A] font-medium">{row.statusText}</div>
+                          <div className="text-[#081224] font-medium">{row.statusText}</div>
                           {row.escalated && (
                             <span className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-semibold">
                               <AlertTriangle className="w-3 h-3" /> 建议按 Section 3.1.5 立即人工跟进
@@ -288,7 +288,7 @@ export default function Reports() {
 
             {/* Section 3: Verified Findings & Photographic Evidence */}
             <section className="space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-wide text-[#0E1B2A] border-l-4 border-[#0E1B2A] pl-2.5">
+              <h3 className="text-xs font-bold uppercase tracking-wide text-[#081224] border-l-4 border-[#081224] pl-2.5">
                 三、缺陷核验明细与证据影像索引 ({draft.findings.length} 项)
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -297,10 +297,10 @@ export default function Reports() {
                   return (
                     <div
                       key={f.id}
-                      className="print-break-avoid border border-[#DCE3EC] rounded-md overflow-hidden flex flex-col bg-white"
+                      className="print-break-avoid border border-[#D8E4F2] rounded-md overflow-hidden flex flex-col bg-white"
                     >
-                      <div className="px-3 py-2 bg-[#FAFBFD] border-b border-[#DCE3EC] flex items-center justify-between gap-2 text-xs">
-                        <span className="font-mono font-bold text-[#0E1B2A]">{f.findingCode}</span>
+                      <div className="px-3 py-2 bg-[#FAFBFD] border-b border-[#D8E4F2] flex items-center justify-between gap-2 text-xs">
+                        <span className="font-mono font-bold text-[#081224]">{f.findingCode}</span>
                         <div className="flex items-center gap-1.5">
                           <DefectCategoryBadge category={f.reviewedCategory || f.aiCategory} />
                           <span
@@ -317,7 +317,7 @@ export default function Reports() {
                           <img
                             src={f.image.imageUrl}
                             alt={f.image.fileName}
-                            className="w-28 h-24 object-cover rounded border border-[#DCE3EC] shrink-0"
+                            className="w-28 h-24 object-cover rounded border border-[#D8E4F2] shrink-0"
                           />
                         )}
                         <div className="space-y-1 flex-1 min-w-0">
@@ -333,7 +333,7 @@ export default function Reports() {
                             </p>
                           )}
                           {f.reviewerNotes && (
-                            <p className="text-[11px] text-[#0D7A7A] bg-[#EFF7F7] px-2 py-1 rounded">
+                            <p className="text-[11px] text-[#0284C7] bg-[#EFF7F7] px-2 py-1 rounded">
                               <strong>人工批注（{f.reviewerName}）：</strong>
                               {f.reviewerNotes}
                             </p>
@@ -347,19 +347,19 @@ export default function Reports() {
             </section>
 
             {/* Section 4: Human Sign-off Block */}
-            <section className="print-break-avoid pt-4 border-t border-[#DCE3EC] grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-              <div className="p-3 rounded border border-[#DCE3EC] bg-[#FAFBFD]">
+            <section className="print-break-avoid pt-4 border-t border-[#D8E4F2] grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+              <div className="p-3 rounded border border-[#D8E4F2] bg-[#FAFBFD]">
                 <div className="text-[10px] text-[#526275]">草案拟稿人 / 复核人</div>
-                <div className="font-semibold text-[#0E1B2A] mt-1">{preparedBy}</div>
+                <div className="font-semibold text-[#081224] mt-1">{preparedBy}</div>
                 <div className="text-[11px] text-[#526275]">{reviewerRole}</div>
               </div>
-              <div className="p-3 rounded border border-[#DCE3EC] bg-[#FAFBFD]">
+              <div className="p-3 rounded border border-[#D8E4F2] bg-[#FAFBFD]">
                 <div className="text-[10px] text-[#526275]">维护状况评定（须由人工填写）</div>
                 <div className="font-mono text-[#64748B] mt-2">
                   [ ] Good &nbsp; [ ] Fair &nbsp; [ ] Poor （AI 禁止自动定级）
                 </div>
               </div>
-              <div className="p-3 rounded border border-[#DCE3EC] bg-[#FAFBFD]">
+              <div className="p-3 rounded border border-[#D8E4F2] bg-[#FAFBFD]">
                 <div className="text-[10px] text-[#526275]">合资格人员 / RGE 现场签核</div>
                 <div className="text-[#64748B] mt-2 border-b border-dashed border-slate-400 pb-1">
                   签字 / 日期：______________________
@@ -371,8 +371,8 @@ export default function Reports() {
 
         {/* Export Audit History (hidden on print) */}
         {draft && draft.exportsHistory.length > 0 && (
-          <div className="no-print bg-white border border-[#DCE3EC] rounded-lg overflow-hidden">
-            <div className="px-4 py-2.5 border-b border-[#DCE3EC] bg-[#FAFBFD] text-xs font-semibold text-[#0E1B2A]">
+          <div className="no-print bg-white border border-[#D8E4F2] rounded-lg overflow-hidden">
+            <div className="px-4 py-2.5 border-b border-[#D8E4F2] bg-[#FAFBFD] text-xs font-semibold text-[#081224]">
               本批次草案导出留存记录 ({draft.exportsHistory.length})
             </div>
             <div className="divide-y divide-[#EDF1F6] text-xs">
@@ -383,7 +383,7 @@ export default function Reports() {
                 >
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                    <span className="font-mono font-semibold text-[#0E1B2A]">{exp.reportCode}</span>
+                    <span className="font-mono font-semibold text-[#081224]">{exp.reportCode}</span>
                     <span className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[10px]">
                       {exp.format}
                     </span>

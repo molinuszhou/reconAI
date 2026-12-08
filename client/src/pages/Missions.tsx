@@ -132,11 +132,11 @@ export default function Missions() {
         {/* Top Configurator + 3D Preview Split */}
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
           {/* Left: Parameter Form */}
-          <div className="xl:col-span-7 bg-white border border-[#DCE3EC] rounded-lg overflow-hidden">
-            <div className="px-4 py-3 border-b border-[#DCE3EC] bg-[#FAFBFD] flex items-center justify-between">
+          <div className="xl:col-span-7 bg-white border border-[#D8E4F2] rounded-lg overflow-hidden">
+            <div className="px-4 py-3 border-b border-[#D8E4F2] bg-[#FAFBFD] flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Plane className="w-4 h-4 text-[#D96B27]" />
-                <h2 className="text-sm font-semibold text-[#0E1B2A]">
+                <Plane className="w-4 h-4 text-[#0382F9]" />
+                <h2 className="text-sm font-semibold text-[#081224]">
                   边坡自适应 3D 航线参数配置
                 </h2>
               </div>
@@ -207,11 +207,11 @@ export default function Missions() {
                         }}
                         className={`text-left p-3 rounded-md border transition-colors ${
                           active
-                            ? "bg-[#EFF7F7] border-[#0D7A7A] ring-1 ring-[#0D7A7A]/30"
-                            : "bg-white border-[#DCE3EC] hover:bg-slate-50"
+                            ? "bg-[#EFF7F7] border-[#0284C7] ring-1 ring-[#0284C7]/30"
+                            : "bg-white border-[#D8E4F2] hover:bg-slate-50"
                         }`}
                       >
-                        <div className="font-semibold text-[#0E1B2A] text-xs">
+                        <div className="font-semibold text-[#081224] text-xs">
                           {TEMPLATE_META[key].zh.split(" (")[0]}
                         </div>
                         <p className="text-[11px] text-[#526275] mt-1 leading-snug">
@@ -336,7 +336,7 @@ export default function Missions() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#DCE3EC]">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#D8E4F2]">
                 <label className="flex items-center gap-2 flex-1 min-w-[200px]">
                   <span className="text-[11px] text-[#526275] whitespace-nowrap">CAD 许可编号：</span>
                   <input
@@ -363,7 +363,7 @@ export default function Missions() {
                       cadPermissionRef,
                     })
                   }
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#D96B27] text-white font-medium hover:bg-[#C25C1E] disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#0382F9] text-white font-medium hover:bg-[#C25C1E] disabled:opacity-50"
                 >
                   <Play className="w-3.5 h-3.5" />
                   {createMutation.isPending ? "生成航线中..." : "生成并保存大疆 WPML 航线"}
@@ -375,18 +375,18 @@ export default function Missions() {
           {/* Right: Live Telemetry Metrics + 3D Waypoint Simulation */}
           <div className="xl:col-span-5 space-y-4">
             <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-2 gap-3">
-              <div className="bg-white border border-[#DCE3EC] rounded-lg p-3">
+              <div className="bg-white border border-[#D8E4F2] rounded-lg p-3">
                 <div className="text-[11px] text-[#526275]">估算地面分辨率 (GSD)</div>
-                <div className="font-mono text-xl font-bold text-[#0D7A7A] mt-1 tabular-nums">
+                <div className="font-mono text-xl font-bold text-[#0284C7] mt-1 tabular-nums">
                   {sim ? `${sim.gsdCmPx} cm/px` : "—"}
                 </div>
                 <div className="text-[10px] text-[#64748B] mt-0.5">
                   排水裂缝建议 ≤ 0.35 cm/px
                 </div>
               </div>
-              <div className="bg-white border border-[#DCE3EC] rounded-lg p-3">
+              <div className="bg-white border border-[#D8E4F2] rounded-lg p-3">
                 <div className="text-[11px] text-[#526275]">三维航点数 / 预计耗时</div>
-                <div className="font-mono text-xl font-bold text-[#0E1B2A] mt-1 tabular-nums">
+                <div className="font-mono text-xl font-bold text-[#081224] mt-1 tabular-nums">
                   {sim ? `${sim.waypointCount} 点 · ${sim.estimatedDurationMin} min` : "—"}
                 </div>
                 <div className="text-[10px] text-[#64748B] mt-0.5">
@@ -418,9 +418,9 @@ export default function Missions() {
         </div>
 
         {/* Saved Missions Table with Direct .KMZ Download & WPML XML Preview */}
-        <div className="bg-white border border-[#DCE3EC] rounded-lg overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#DCE3EC] bg-[#FAFBFD] flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-[#0E1B2A]">
+        <div className="bg-white border border-[#D8E4F2] rounded-lg overflow-hidden">
+          <div className="px-4 py-3 border-b border-[#D8E4F2] bg-[#FAFBFD] flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-[#081224]">
               已保存大疆 WPML 航线库（支持直接下载 .kmz 导入 DJI Pilot 2 / FlightHub 2）
             </h2>
             <span className="font-mono text-xs text-[#526275]">共 {missions.length} 条航线</span>
@@ -429,7 +429,7 @@ export default function Missions() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-[#DCE3EC] bg-[#F8FAFC] text-[#526275]">
+                <tr className="border-b border-[#D8E4F2] bg-[#F8FAFC] text-[#526275]">
                   <th className="py-2.5 px-4 font-medium">航线编码 / 名称</th>
                   <th className="py-2.5 px-3 font-medium">斜坡</th>
                   <th className="py-2.5 px-3 font-medium">大疆机型与负载</th>
@@ -444,22 +444,22 @@ export default function Missions() {
                   return (
                     <tr key={m.id} className="hover:bg-[#FAFBFD]">
                       <td className="py-3 px-4">
-                        <div className="font-mono font-semibold text-[#0E1B2A]">
+                        <div className="font-mono font-semibold text-[#081224]">
                           {m.missionCode}
                         </div>
                         <div className="text-[#334155] mt-0.5">{m.name}</div>
                       </td>
-                      <td className="py-3 px-3 font-mono font-medium text-[#0E1B2A]">
+                      <td className="py-3 px-3 font-mono font-medium text-[#081224]">
                         {m.slope?.slopeNo ?? `#${m.slopeId}`}
                       </td>
                       <td className="py-3 px-3">
-                        <div className="font-medium text-[#0E1B2A]">{drone?.name ?? m.droneModel}</div>
+                        <div className="font-medium text-[#081224]">{drone?.name ?? m.droneModel}</div>
                         <div className="font-mono text-[10px] text-[#526275]">
                           payload={m.payloadModel} · 净距 {m.standoffDistM}m
                         </div>
                       </td>
                       <td className="py-3 px-3 font-mono tabular-nums">
-                        <div className="text-[#0D7A7A] font-semibold">{m.gsdCmPx} cm/px</div>
+                        <div className="text-[#0284C7] font-semibold">{m.gsdCmPx} cm/px</div>
                         <div className="text-[11px] text-[#526275]">
                           {m.waypointCount} 点 · {m.estimatedDurationMin} min
                         </div>
@@ -485,7 +485,7 @@ export default function Missions() {
                         <button
                           type="button"
                           onClick={() => setPreviewMissionId(m.id)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-[#CFD8E3] bg-white text-[#0E1B2A] hover:bg-slate-50 text-[11px]"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-[#CFD8E3] bg-white text-[#081224] hover:bg-slate-50 text-[11px]"
                         >
                           <Code2 className="w-3.5 h-3.5" />
                           查看 WPML
@@ -493,7 +493,7 @@ export default function Missions() {
                         <a
                           href={`/api/missions/${m.id}/kmz`}
                           download={`${m.missionCode}.kmz`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-[#0E1B2A] text-white hover:bg-[#1B314C] text-[11px] font-medium"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-[#081224] text-white hover:bg-[#1B314C] text-[11px] font-medium"
                         >
                           <Download className="w-3.5 h-3.5" />
                           导出 .kmz
@@ -511,10 +511,10 @@ export default function Missions() {
       {/* WPML XML Inspector Modal */}
       {previewMissionId && xmlPreview && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg border border-[#DCE3EC] w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden shadow-xl">
-            <div className="px-4 py-3 border-b border-[#DCE3EC] bg-[#0E1B2A] text-white flex items-center justify-between">
+          <div className="bg-white rounded-lg border border-[#D8E4F2] w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden shadow-xl">
+            <div className="px-4 py-3 border-b border-[#D8E4F2] bg-[#081224] text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Code2 className="w-4 h-4 text-[#F4A261]" />
+                <Code2 className="w-4 h-4 text-[#38BDF8]" />
                 <span className="font-mono text-xs font-semibold">
                   {xmlPreview.mission.missionCode}.kmz — DJI Cloud API WPML XML 规范预览
                 </span>
@@ -527,15 +527,15 @@ export default function Missions() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="px-4 py-2 border-b border-[#DCE3EC] bg-[#FAFBFD] flex items-center justify-between">
+            <div className="px-4 py-2 border-b border-[#D8E4F2] bg-[#FAFBFD] flex items-center justify-between">
               <div className="flex gap-2 text-xs">
                 <button
                   type="button"
                   onClick={() => setXmlTab("waylines")}
                   className={`px-3 py-1 rounded font-mono ${
                     xmlTab === "waylines"
-                      ? "bg-[#0E1B2A] text-white"
-                      : "bg-white border border-[#DCE3EC] text-[#334155]"
+                      ? "bg-[#081224] text-white"
+                      : "bg-white border border-[#D8E4F2] text-[#334155]"
                   }`}
                 >
                   wpmz/waylines.wpml
@@ -545,8 +545,8 @@ export default function Missions() {
                   onClick={() => setXmlTab("template")}
                   className={`px-3 py-1 rounded font-mono ${
                     xmlTab === "template"
-                      ? "bg-[#0E1B2A] text-white"
-                      : "bg-white border border-[#DCE3EC] text-[#334155]"
+                      ? "bg-[#081224] text-white"
+                      : "bg-white border border-[#D8E4F2] text-[#334155]"
                   }`}
                 >
                   wpmz/template.kml
@@ -555,7 +555,7 @@ export default function Missions() {
               <a
                 href={`/api/missions/${xmlPreview.mission.id}/kmz`}
                 download={`${xmlPreview.mission.missionCode}.kmz`}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-[#D96B27] text-white text-xs font-medium hover:bg-[#C25C1E]"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-[#0382F9] text-white text-xs font-medium hover:bg-[#C25C1E]"
               >
                 <Download className="w-3.5 h-3.5" /> 下载完整 .kmz 包
               </a>

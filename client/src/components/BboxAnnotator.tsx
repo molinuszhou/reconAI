@@ -32,13 +32,13 @@ export function BboxAnnotator({
 
   return (
     <div className="bg-[#0B1420] rounded-lg overflow-hidden border border-[#223247]">
-      <div className="px-3 py-2 bg-[#0E1B2A] border-b border-[#1E3248] flex items-center justify-between gap-2 text-xs text-slate-300">
+      <div className="px-3 py-2 bg-[#081224] border-b border-[#1E3248] flex items-center justify-between gap-2 text-xs text-slate-300">
         <span className="font-mono text-[11px] truncate text-slate-200">{fileName}</span>
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setShowBoxes(v => !v)}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#172A40] hover:bg-[#1E3550] text-[11px] text-slate-200"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#102342] hover:bg-[#1E3550] text-[11px] text-slate-200"
           >
             {showBoxes ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
             {showBoxes ? "隐藏检测框" : "显示检测框"}
@@ -46,7 +46,7 @@ export function BboxAnnotator({
           <button
             type="button"
             onClick={() => setZoomed(z => !z)}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#172A40] hover:bg-[#1E3550] text-[11px] text-slate-200"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#102342] hover:bg-[#1E3550] text-[11px] text-slate-200"
           >
             {zoomed ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
             {zoomed ? "还原" : "放大检查"}

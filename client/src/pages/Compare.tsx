@@ -84,7 +84,7 @@ export default function Compare() {
     >
       <div className="space-y-5">
         {/* Controls */}
-        <div className="bg-white border border-[#DCE3EC] rounded-lg p-4 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+        <div className="bg-white border border-[#D8E4F2] rounded-lg p-4 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
           <label className="space-y-1">
             <span className="text-[11px] font-medium text-[#334155]">选择香港登记斜坡</span>
             <select
@@ -145,11 +145,11 @@ export default function Compare() {
         </div>
 
         {isLoading || !data ? (
-          <div className="p-8 bg-white border border-[#DCE3EC] rounded-lg text-center text-xs text-[#526275]">
+          <div className="p-8 bg-white border border-[#D8E4F2] rounded-lg text-center text-xs text-[#526275]">
             正在加载多次巡检对比数据...
           </div>
         ) : data.inspections.length === 0 ? (
-          <div className="p-8 bg-white border border-[#DCE3EC] rounded-lg text-center text-xs text-[#526275]">
+          <div className="p-8 bg-white border border-[#D8E4F2] rounded-lg text-center text-xs text-[#526275]">
             斜坡 {data.slope?.slopeNo} 暂无历史巡检批次，请先创建巡检批次并上传影像。
           </div>
         ) : (
@@ -157,27 +157,27 @@ export default function Compare() {
             {/* Summary Cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs">
               <DeltaStat label="最新批次新观察到" value={counts.newObserved} color="#C82829" />
-              <DeltaStat label="两期持续观察到" value={counts.persistent} color="#D96B27" />
+              <DeltaStat label="两期持续观察到" value={counts.persistent} color="#0382F9" />
               <DeltaStat label="基线有 / 最新未见" value={counts.cleared} color="#15803D" />
               <DeltaStat label="不可观测 (Not Observable)" value={counts.notObs} color="#475569" />
             </div>
 
             {/* Comparison Banner */}
             {data.baseline && data.target && (
-              <div className="bg-white border border-[#DCE3EC] rounded-lg p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="bg-white border border-[#D8E4F2] rounded-lg p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div>
                   <span className="text-[10px] uppercase font-mono text-[#526275]">BASELINE</span>
-                  <div className="font-semibold text-[#0E1B2A]">
+                  <div className="font-semibold text-[#081224]">
                     {data.baseline.inspectionDate} · {data.baseline.title}
                   </div>
                   <div className="font-mono text-[11px] text-[#526275]">
                     {data.baseline.batchCode} · 有效检出 {data.baselineFindingsCount} 项
                   </div>
                 </div>
-                <ArrowRight className="w-5 h-5 text-[#0D7A7A] hidden sm:block" />
+                <ArrowRight className="w-5 h-5 text-[#0284C7] hidden sm:block" />
                 <div className="sm:text-right">
-                  <span className="text-[10px] uppercase font-mono text-[#0D7A7A]">TARGET</span>
-                  <div className="font-semibold text-[#0E1B2A]">
+                  <span className="text-[10px] uppercase font-mono text-[#0284C7]">TARGET</span>
+                  <div className="font-semibold text-[#081224]">
                     {data.target.inspectionDate} · {data.target.title}
                   </div>
                   <div className="font-mono text-[11px] text-[#526275]">
@@ -195,12 +195,12 @@ export default function Compare() {
                 return (
                   <div
                     key={row.key}
-                    className="bg-white border border-[#DCE3EC] rounded-lg overflow-hidden"
+                    className="bg-white border border-[#D8E4F2] rounded-lg overflow-hidden"
                   >
-                    <div className="px-4 py-2.5 border-b border-[#DCE3EC] bg-[#FAFBFD] flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="px-4 py-2.5 border-b border-[#D8E4F2] bg-[#FAFBFD] flex flex-wrap items-center justify-between gap-2 text-xs">
                       <div className="flex items-center gap-2">
-                        <GitCompareArrows className="w-4 h-4 text-[#0D7A7A]" />
-                        <span className="font-semibold text-[#0E1B2A]">
+                        <GitCompareArrows className="w-4 h-4 text-[#0284C7]" />
+                        <span className="font-semibold text-[#081224]">
                           {DRAINAGE_ELEMENT_LABELS[row.drainageElement] ?? row.drainageElement}
                         </span>
                         <DefectCategoryBadge category={row.category} />
@@ -225,11 +225,11 @@ export default function Compare() {
                               <img
                                 src={row.baselineImageUrl}
                                 alt="baseline"
-                                className="w-24 h-20 object-cover rounded border border-[#DCE3EC] shrink-0"
+                                className="w-24 h-20 object-cover rounded border border-[#D8E4F2] shrink-0"
                               />
                             )}
                             <div className="space-y-1">
-                              <div className="font-mono text-[11px] font-semibold text-[#0E1B2A]">
+                              <div className="font-mono text-[11px] font-semibold text-[#081224]">
                                 {row.baselineFinding.findingCode}
                               </div>
                               <p className="text-[#334155] leading-snug">
@@ -246,7 +246,7 @@ export default function Compare() {
 
                       {/* Target Column */}
                       <div className="p-3 rounded-md border border-[#E2E8F0] bg-white space-y-2">
-                        <div className="font-mono text-[10px] text-[#0D7A7A]">
+                        <div className="font-mono text-[10px] text-[#0284C7]">
                           最新期 ({data.target?.inspectionDate})
                         </div>
                         {row.targetFinding ? (
@@ -255,11 +255,11 @@ export default function Compare() {
                               <img
                                 src={row.targetImageUrl}
                                 alt="target"
-                                className="w-24 h-20 object-cover rounded border border-[#DCE3EC] shrink-0"
+                                className="w-24 h-20 object-cover rounded border border-[#D8E4F2] shrink-0"
                               />
                             )}
                             <div className="space-y-1">
-                              <div className="font-mono text-[11px] font-semibold text-[#0E1B2A]">
+                              <div className="font-mono text-[11px] font-semibold text-[#081224]">
                                 {row.targetFinding.findingCode}
                               </div>
                               <p className="text-[#334155] leading-snug">
@@ -291,7 +291,7 @@ export default function Compare() {
 
 function DeltaStat({ label, value, color }: { label: string; value: number; color: string }) {
   return (
-    <div className="bg-white border border-[#DCE3EC] rounded-lg p-3.5">
+    <div className="bg-white border border-[#D8E4F2] rounded-lg p-3.5">
       <div className="text-[#526275]">{label}</div>
       <div className="font-mono text-2xl font-bold mt-1 tabular-nums" style={{ color }}>
         {value}

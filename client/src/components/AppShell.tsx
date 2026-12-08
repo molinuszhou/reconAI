@@ -52,16 +52,16 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
   };
 
   return (
-    <div className="min-h-screen flex bg-[#F5F7F9] text-[#0E1B2A]">
+    <div className="min-h-screen flex bg-[#F4F8FC] text-[#081224]">
       {/* Desktop Left Navigation Rail — Harbour Slate */}
-      <aside className="no-print hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-[#0E1B2A] text-slate-200 border-r border-[#1D324A] z-30">
-        <div className="px-4 py-3.5 border-b border-[#1D324A] flex items-center justify-between gap-2">
+      <aside className="no-print hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-[#081224] text-slate-200 border-r border-[#1A3154] z-30">
+        <div className="px-4 py-3.5 border-b border-[#1A3154] flex items-center justify-between gap-2">
           <img
             src={LOGO_HORIZONTAL_DARK}
             alt="Recon AI — Intelligent Slope Inspection System"
             className="h-11 w-auto max-w-[188px] object-contain"
           />
-          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#D96B27]/20 text-[#F4A261] border border-[#D96B27]/40 shrink-0">
+          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#0382F9]/20 text-[#38BDF8] border border-[#0382F9]/40 shrink-0">
             v1.5
           </span>
         </div>
@@ -76,16 +76,16 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
                 href={item.path}
                 className={`group relative flex items-center gap-3 px-3 py-2.5 rounded-md text-sm transition-colors ${
                   active
-                    ? "bg-[#172A40] text-white font-medium"
-                    : "text-slate-300 hover:bg-[#142538] hover:text-white"
+                    ? "bg-[#102342] text-white font-medium"
+                    : "text-slate-300 hover:bg-[#0E1E38] hover:text-white"
                 }`}
               >
                 {active && (
-                  <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r bg-[#D96B27]" />
+                  <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r bg-[#0382F9]" />
                 )}
                 <Icon
                   className={`w-4 h-4 shrink-0 ${
-                    active ? "text-[#F4A261]" : "text-slate-400 group-hover:text-slate-200"
+                    active ? "text-[#38BDF8]" : "text-slate-400 group-hover:text-slate-200"
                   }`}
                 />
                 <div className="min-w-0 flex-1">
@@ -98,8 +98,8 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
         </nav>
 
         {/* Compliance Governance Footer inside Rail */}
-        <div className="p-3.5 m-3 rounded-md bg-[#132436] border border-[#223A54] space-y-1.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#F4A261]">
+        <div className="p-3.5 m-3 rounded-md bg-[#0D1C34] border border-[#1D3860] space-y-1.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#38BDF8]">
             <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
             <span>Geoguide 5 合规边界</span>
           </div>
@@ -109,12 +109,12 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
           </p>
           <Link
             href="/field-pilot"
-            className="mt-1 w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded bg-[#D96B27]/20 hover:bg-[#D96B27]/30 text-[#F4A261] border border-[#D96B27]/40 text-[11px] font-medium transition-colors"
+            className="mt-1 w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded bg-[#0382F9]/20 hover:bg-[#0382F9]/30 text-[#38BDF8] border border-[#0382F9]/40 text-[11px] font-medium transition-colors"
           >
             <ExternalLink className="w-3 h-3" />
             <span>独立全屏飞控端 (Field Pilot)</span>
           </Link>
-          <div className="pt-1 border-t border-[#223A54] flex items-center justify-between text-[10px] font-mono text-slate-400">
+          <div className="pt-1 border-t border-[#1D3860] flex items-center justify-between text-[10px] font-mono text-slate-400">
             <span>DJI Enterprise WPML</span>
             <span className="text-emerald-400">● 形态一就绪</span>
           </div>
@@ -128,8 +128,8 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
             className="fixed inset-0 bg-black/50"
             onClick={() => setMobileOpen(false)}
           />
-          <div className="relative w-72 max-w-[85vw] bg-[#0E1B2A] text-slate-200 flex flex-col h-full z-10">
-            <div className="px-4 py-4 border-b border-[#1D324A] flex items-center justify-between">
+          <div className="relative w-72 max-w-[85vw] bg-[#081224] text-slate-200 flex flex-col h-full z-10">
+            <div className="px-4 py-4 border-b border-[#1A3154] flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <img
                   src={LOGO_HORIZONTAL_DARK}
@@ -154,7 +154,7 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
                     href={item.path}
                     onClick={() => setMobileOpen(false)}
                     className={`flex items-center gap-3 px-3 py-2.5 rounded-md text-sm ${
-                      active ? "bg-[#172A40] text-white font-medium" : "text-slate-300"
+                      active ? "bg-[#102342] text-white font-medium" : "text-slate-300"
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -170,23 +170,23 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col lg:pl-64 min-w-0">
         {/* Top Engineering Status Strip */}
-        <header className="no-print sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-[#DCE3EC]">
+        <header className="no-print sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-[#D8E4F2]">
           <div className="px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 onClick={() => setMobileOpen(true)}
-                className="lg:hidden p-1.5 rounded border border-[#DCE3EC] text-[#0E1B2A]"
+                className="lg:hidden p-1.5 rounded border border-[#D8E4F2] text-[#081224]"
                 aria-label="打开导航菜单"
               >
                 <Menu className="w-5 h-5" />
               </button>
               <div className="min-w-0">
                 <div className="flex items-center gap-2.5 flex-wrap">
-                  <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-[#0E1B2A] truncate">
+                  <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-[#081224] truncate">
                     {title}
                   </h1>
                   {badge && (
-                    <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-[#E8F3F3] text-[#0D7A7A] border border-[#0D7A7A]/20">
+                    <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-[#E8F4FF] text-[#0284C7] border border-[#0284C7]/20">
                       {badge}
                     </span>
                   )}

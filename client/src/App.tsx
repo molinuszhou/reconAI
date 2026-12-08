@@ -21,7 +21,7 @@ const RapidModeling = lazy(() => import("./pages/RapidModeling"));
 
 function PageLoader() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#F5F7F9] text-xs text-[#526275] font-mono">
+    <div className="min-h-screen flex items-center justify-center bg-[#F4F8FC] text-xs text-[#526275] font-mono">
       Loading Recon AI Console...
     </div>
   );

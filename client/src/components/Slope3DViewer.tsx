@@ -84,11 +84,11 @@ export function Slope3DViewer({
   });
 
   return (
-    <div className="bg-white border border-[#DCE3EC] rounded-lg overflow-hidden">
-      <div className="px-3.5 py-2.5 border-b border-[#DCE3EC] bg-[#FAFBFD] flex items-center justify-between gap-2">
+    <div className="bg-white border border-[#D8E4F2] rounded-lg overflow-hidden">
+      <div className="px-3.5 py-2.5 border-b border-[#D8E4F2] bg-[#FAFBFD] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <Layers className="w-4 h-4 text-[#0D7A7A] shrink-0" />
-          <span className="text-xs font-semibold text-[#0E1B2A] truncate">
+          <Layers className="w-4 h-4 text-[#0284C7] shrink-0" />
+          <span className="text-xs font-semibold text-[#081224] truncate">
             3D 边坡上下文模型 · <span className="font-mono">{slopeNo}</span>
           </span>
         </div>
@@ -99,7 +99,7 @@ export function Slope3DViewer({
           <button
             type="button"
             onClick={() => setPerspective(p => (p === "iso" ? "front" : "iso"))}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] bg-white border border-[#DCE3EC] hover:bg-slate-50 text-[#0E1B2A]"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] bg-white border border-[#D8E4F2] hover:bg-slate-50 text-[#081224]"
           >
             <RotateCw className="w-3 h-3" />
             {perspective === "iso" ? "切至正立面" : "切至 3D 等轴测"}
@@ -179,7 +179,7 @@ export function Slope3DViewer({
                 cx={p.x}
                 cy={p.y}
                 r="2.8"
-                fill="#0E1B2A"
+                fill="#081224"
                 opacity="0.7"
               />
             );
@@ -191,7 +191,7 @@ export function Slope3DViewer({
             y1={stairBot.y}
             x2={stairTop.x}
             y2={stairTop.y}
-            stroke="#D96B27"
+            stroke="#0382F9"
             strokeWidth="2"
             strokeDasharray="4 3"
           />
@@ -219,7 +219,7 @@ export function Slope3DViewer({
             <g>
               <polyline
                 fill="none"
-                stroke="#D96B27"
+                stroke="#0382F9"
                 strokeWidth="2"
                 strokeDasharray="5 3"
                 points={wpCoords.map(w => `${w.x},${w.y}`).join(" ")}
@@ -230,14 +230,14 @@ export function Slope3DViewer({
                     cx={w.x}
                     cy={w.y}
                     r="4.5"
-                    fill="#0E1B2A"
-                    stroke="#F4A261"
+                    fill="#081224"
+                    stroke="#38BDF8"
                     strokeWidth="1.6"
                   />
                   <text
                     x={w.x + 6}
                     y={w.y + 3}
-                    className="fill-[#0E1B2A] font-mono text-[8.5px] font-semibold"
+                    className="fill-[#081224] font-mono text-[8.5px] font-semibold"
                   >
                     W{w.index + 1}
                   </text>
@@ -276,7 +276,7 @@ export function Slope3DViewer({
                     width="64"
                     height="15"
                     rx="2.5"
-                    fill={isSelected ? "#0E1B2A" : "rgba(255,255,255,0.92)"}
+                    fill={isSelected ? "#081224" : "rgba(255,255,255,0.92)"}
                     stroke={color}
                     strokeWidth="0.9"
                   />
@@ -284,7 +284,7 @@ export function Slope3DViewer({
                     x="12"
                     y="0.5"
                     className={`font-mono text-[8.5px] font-semibold ${
-                      isSelected ? "fill-white" : "fill-[#0E1B2A]"
+                      isSelected ? "fill-white" : "fill-[#081224]"
                     }`}
                   >
                     {pin.code.slice(-9)}

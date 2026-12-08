@@ -14,9 +14,9 @@ export default function FlightControl() {
         <div className="flex items-center gap-2">
           <Link
             href="/field-pilot"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0E1B2A] hover:bg-[#172A40] text-white text-xs font-medium transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#081224] hover:bg-[#102342] text-white text-xs font-medium transition-colors"
           >
-            <ExternalLink className="w-3.5 h-3.5 text-[#F4A261]" />
+            <ExternalLink className="w-3.5 h-3.5 text-[#38BDF8]" />
             独立全屏飞控端 (/field-pilot)
           </Link>
           <a
@@ -25,9 +25,9 @@ export default function FlightControl() {
               e.preventDefault();
               window.open("/field-pilot", "_blank", "noopener,noreferrer");
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#DCE3EC] bg-white hover:bg-[#F5F7F9] text-[#0E1B2A] text-xs font-medium transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#D8E4F2] bg-white hover:bg-[#F4F8FC] text-[#081224] text-xs font-medium transition-colors"
           >
-            <Smartphone className="w-3.5 h-3.5 text-[#0D7A7A]" />
+            <Smartphone className="w-3.5 h-3.5 text-[#0284C7]" />
             新窗口独立打开
           </a>
         </div>

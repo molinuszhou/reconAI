@@ -112,7 +112,7 @@ export default function ReviewWorkbench() {
     >
       <div className="space-y-5">
         {/* Status Filter Tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[#DCE3EC] rounded-lg px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[#D8E4F2] rounded-lg px-4 py-2.5">
           <div className="flex items-center gap-1.5 flex-wrap text-xs">
             {[
               { key: "all", label: "全部缺陷项" },
@@ -128,7 +128,7 @@ export default function ReviewWorkbench() {
                 onClick={() => setStatusFilter(tab.key)}
                 className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
                   statusFilter === tab.key
-                    ? "bg-[#0E1B2A] text-white"
+                    ? "bg-[#081224] text-white"
                     : "text-[#526275] hover:bg-slate-100"
                 }`}
               >
@@ -142,16 +142,16 @@ export default function ReviewWorkbench() {
                 href="/api/datasets/export/yolo11.zip?scope=human_verified_only&hardNegatives=1&bundleImages=1"
                 download
                 onClick={() => toast.success("正在导出已人工复核的 YOLO11 训练集 (.zip)...")}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0E1B2A] text-white hover:bg-[#1B314C] font-medium"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#081224] text-white hover:bg-[#1B314C] font-medium"
               >
-                <FileArchive className="w-3.5 h-3.5 text-[#F4A261]" />
+                <FileArchive className="w-3.5 h-3.5 text-[#38BDF8]" />
                 导出 YOLO11 (.zip)
               </a>
               <a
                 href="/api/datasets/export/coco.json?scope=human_verified_only&hardNegatives=1"
                 download
                 onClick={() => toast.success("正在导出已人工复核的 MS COCO 1.0 (.json)...")}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#0D7A7A] text-[#0D7A7A] bg-[#EFF7F7] hover:bg-[#E0F2F2] font-medium"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#0284C7] text-[#0284C7] bg-[#EFF7F7] hover:bg-[#E0F2F2] font-medium"
               >
                 <FileJson className="w-3.5 h-3.5" />
                 导出 COCO (.json)
@@ -161,18 +161,18 @@ export default function ReviewWorkbench() {
 
         {/* 3-Pane Review Layout */}
         {isLoading ? (
-          <div className="p-8 bg-white border border-[#DCE3EC] rounded-lg text-center text-xs text-[#526275]">
+          <div className="p-8 bg-white border border-[#D8E4F2] rounded-lg text-center text-xs text-[#526275]">
             正在加载复核队列...
           </div>
         ) : !activeItem ? (
-          <div className="p-8 bg-white border border-[#DCE3EC] rounded-lg text-center text-xs text-[#526275]">
+          <div className="p-8 bg-white border border-[#D8E4F2] rounded-lg text-center text-xs text-[#526275]">
             当前筛选条件下无待处理项
           </div>
         ) : (
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
             {/* Pane 1: Queue */}
-            <div className="xl:col-span-3 bg-white border border-[#DCE3EC] rounded-lg overflow-hidden flex flex-col max-h-[760px]">
-              <div className="px-3.5 py-2.5 border-b border-[#DCE3EC] bg-[#FAFBFD] text-xs font-semibold text-[#0E1B2A]">
+            <div className="xl:col-span-3 bg-white border border-[#D8E4F2] rounded-lg overflow-hidden flex flex-col max-h-[760px]">
+              <div className="px-3.5 py-2.5 border-b border-[#D8E4F2] bg-[#FAFBFD] text-xs font-semibold text-[#081224]">
                 复核队列 ({items.length})
               </div>
               <div className="divide-y divide-[#EDF1F6] overflow-y-auto flex-1">
@@ -189,7 +189,7 @@ export default function ReviewWorkbench() {
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1.5">
-                        <span className="font-mono text-[11px] font-bold text-[#0E1B2A]">
+                        <span className="font-mono text-[11px] font-bold text-[#081224]">
                           {item.slope?.slopeNo ?? `#${item.slopeId}`}
                         </span>
                         <span
@@ -249,10 +249,10 @@ export default function ReviewWorkbench() {
             </div>
 
             {/* Pane 3: Human Review Form */}
-            <div className="xl:col-span-4 bg-white border border-[#DCE3EC] rounded-lg overflow-hidden flex flex-col">
-              <div className="px-4 py-3 border-b border-[#DCE3EC] bg-[#FAFBFD]">
+            <div className="xl:col-span-4 bg-white border border-[#D8E4F2] rounded-lg overflow-hidden flex flex-col">
+              <div className="px-4 py-3 border-b border-[#D8E4F2] bg-[#FAFBFD]">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs font-bold text-[#0E1B2A]">
+                  <span className="font-mono text-xs font-bold text-[#081224]">
                     {activeItem.findingCode}
                   </span>
                   <span className="font-mono text-[10px] text-[#526275]">
@@ -282,7 +282,7 @@ export default function ReviewWorkbench() {
                     </div>
                   )}
                   {activeItem.reviewCue && (
-                    <div className="text-[11px] text-[#0D7A7A]">
+                    <div className="text-[11px] text-[#0284C7]">
                       <strong>人工复核建议：</strong>
                       {activeItem.reviewCue}
                     </div>
@@ -314,7 +314,7 @@ export default function ReviewWorkbench() {
                         }}
                         className={`px-2.5 py-2 rounded border text-xs font-medium transition-colors ${
                           reviewStatus === btn.key
-                            ? "bg-[#0E1B2A] text-white border-[#0E1B2A]"
+                            ? "bg-[#081224] text-white border-[#081224]"
                             : "bg-white text-[#334155] border-[#CFD8E3] hover:bg-slate-50"
                         }`}
                       >
@@ -423,7 +423,7 @@ export default function ReviewWorkbench() {
                       accessPathNote,
                     })
                   }
-                  className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-md bg-[#D96B27] text-white font-medium hover:bg-[#C25C1E] disabled:opacity-50"
+                  className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-md bg-[#0382F9] text-white font-medium hover:bg-[#C25C1E] disabled:opacity-50"
                 >
                   <Save className="w-4 h-4" />
                   {submitMutation.isPending ? "写入审计日志中..." : "提交人工复核决策"}
@@ -434,11 +434,11 @@ export default function ReviewWorkbench() {
         )}
 
         {/* Immutable Audit Trail Table */}
-        <div className="bg-white border border-[#DCE3EC] rounded-lg overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#DCE3EC] bg-[#FAFBFD] flex items-center justify-between">
+        <div className="bg-white border border-[#D8E4F2] rounded-lg overflow-hidden">
+          <div className="px-4 py-3 border-b border-[#D8E4F2] bg-[#FAFBFD] flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#0D7A7A]" />
-              <h2 className="text-sm font-semibold text-[#0E1B2A]">
+              <ShieldCheck className="w-4 h-4 text-[#0284C7]" />
+              <h2 className="text-sm font-semibold text-[#081224]">
                 不可篡改复核与合规审计流水（支持港府/屋苑验收追溯）
               </h2>
             </div>
@@ -447,7 +447,7 @@ export default function ReviewWorkbench() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-[#DCE3EC] bg-[#F8FAFC] text-[#526275]">
+                <tr className="border-b border-[#D8E4F2] bg-[#F8FAFC] text-[#526275]">
                   <th className="py-2 px-4 font-medium">时间</th>
                   <th className="py-2 px-3 font-medium">审计动作</th>
                   <th className="py-2 px-3 font-medium">操作人 / 角色</th>
@@ -464,14 +464,14 @@ export default function ReviewWorkbench() {
                         {new Date(log.createdAt).toLocaleString("zh-CN")}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 font-mono font-semibold text-[#0E1B2A]">
+                    <td className="py-2.5 px-3 font-mono font-semibold text-[#081224]">
                       {log.action}
                     </td>
                     <td className="py-2.5 px-3">
-                      <span className="font-medium text-[#0E1B2A]">{log.actorName}</span>
+                      <span className="font-medium text-[#081224]">{log.actorName}</span>
                       <span className="text-[#526275]"> · {log.actorRole}</span>
                     </td>
-                    <td className="py-2.5 px-3 font-mono text-[11px] text-[#0D7A7A]">
+                    <td className="py-2.5 px-3 font-mono text-[11px] text-[#0284C7]">
                       {log.modelVersion ?? "—"}
                     </td>
                     <td className="py-2.5 px-4 text-[#334155]">

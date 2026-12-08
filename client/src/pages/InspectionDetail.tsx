@@ -145,19 +145,19 @@ export default function InspectionDetail() {
         <>
           <Link
             href="/inspections"
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-[#DCE3EC] bg-white text-xs text-[#0E1B2A] hover:bg-slate-50"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-[#D8E4F2] bg-white text-xs text-[#081224] hover:bg-slate-50"
           >
             <ArrowLeft className="w-3.5 h-3.5" /> 返回批次列表
           </Link>
           <Link
             href="/review"
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-[#0E1B2A] text-white text-xs font-medium hover:bg-[#1B314C]"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-[#081224] text-white text-xs font-medium hover:bg-[#1B314C]"
           >
             <ClipboardCheck className="w-3.5 h-3.5" /> 人工复核队列
           </Link>
           <Link
             href={`/reports?inspectionId=${inspectionId}`}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-[#D96B27] text-white text-xs font-medium hover:bg-[#C25C1E]"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-[#0382F9] text-white text-xs font-medium hover:bg-[#C25C1E]"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" /> 生成附录 B 草案
           </Link>
@@ -165,15 +165,15 @@ export default function InspectionDetail() {
       }
     >
       {isLoading || !data?.inspection ? (
-        <div className="p-8 bg-white border border-[#DCE3EC] rounded-lg text-center text-xs text-[#526275]">
+        <div className="p-8 bg-white border border-[#D8E4F2] rounded-lg text-center text-xs text-[#526275]">
           正在加载巡检批次详情...
         </div>
       ) : (
         <div className="space-y-5">
           {/* Upload & Quality Pre-check Toolbar */}
-          <div className="bg-white border border-[#DCE3EC] rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-white border border-[#D8E4F2] rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3 text-xs">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#EFF7F7] text-[#0D7A7A] border border-[#0D7A7A]/20 font-medium">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#EFF7F7] text-[#0284C7] border border-[#0284C7]/20 font-medium">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 质量预检：{images.length} 张入库 · 模糊警示{" "}
                 {data.inspection.qualitySummary?.blurFlagged ?? 0} · PDPO 隐私遮蔽{" "}
@@ -212,7 +212,7 @@ export default function InspectionDetail() {
                 type="button"
                 disabled={uploadMutation.isPending}
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#0E1B2A] text-white font-medium hover:bg-[#1B314C] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#081224] text-white font-medium hover:bg-[#1B314C] disabled:opacity-50"
               >
                 <Upload className="w-3.5 h-3.5" />
                 {uploadMutation.isPending ? "上传并 AI 分析中..." : "上传本地无人机影像"}
@@ -221,7 +221,7 @@ export default function InspectionDetail() {
               <button
                 type="button"
                 onClick={() => setShowSamplePicker(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#0D7A7A] text-[#0D7A7A] bg-[#EFF7F7] hover:bg-[#E0F2F2] font-medium"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#0284C7] text-[#0284C7] bg-[#EFF7F7] hover:bg-[#E0F2F2] font-medium"
               >
                 <Database className="w-3.5 h-3.5" />
                 导入开源实景样本并实时推理
@@ -231,14 +231,14 @@ export default function InspectionDetail() {
 
           {/* Main Visual Analysis Workspace */}
           {images.length === 0 ? (
-            <div className="bg-white border border-[#DCE3EC] rounded-lg p-12 text-center space-y-3">
-              <p className="text-sm font-medium text-[#0E1B2A]">
+            <div className="bg-white border border-[#D8E4F2] rounded-lg p-12 text-center space-y-3">
+              <p className="text-sm font-medium text-[#081224]">
                 当前巡检批次暂无影像，请上传大疆航拍照片或导入开源实景样本进行实时两阶段 AI 分析。
               </p>
               <button
                 type="button"
                 onClick={() => setShowSamplePicker(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-[#D96B27] text-white text-xs font-medium hover:bg-[#C25C1E]"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-[#0382F9] text-white text-xs font-medium hover:bg-[#C25C1E]"
               >
                 <Database className="w-4 h-4" /> 从开源实景样本库导入测试
               </button>
@@ -246,8 +246,8 @@ export default function InspectionDetail() {
           ) : (
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
               {/* Left Thumbnail Rail */}
-              <div className="xl:col-span-3 bg-white border border-[#DCE3EC] rounded-lg overflow-hidden flex flex-col max-h-[760px]">
-                <div className="px-3.5 py-2.5 border-b border-[#DCE3EC] bg-[#FAFBFD] text-xs font-semibold text-[#0E1B2A]">
+              <div className="xl:col-span-3 bg-white border border-[#D8E4F2] rounded-lg overflow-hidden flex flex-col max-h-[760px]">
+                <div className="px-3.5 py-2.5 border-b border-[#D8E4F2] bg-[#FAFBFD] text-xs font-semibold text-[#081224]">
                   批次影像队列 ({images.length})
                 </div>
                 <div className="divide-y divide-[#EDF1F6] overflow-y-auto flex-1">
@@ -269,20 +269,20 @@ export default function InspectionDetail() {
                         <img
                           src={img.imageUrl}
                           alt={img.fileName}
-                          className="w-16 h-14 object-cover rounded border border-[#DCE3EC] shrink-0 bg-slate-900"
+                          className="w-16 h-14 object-cover rounded border border-[#D8E4F2] shrink-0 bg-slate-900"
                         />
                         <div className="min-w-0 flex-1 text-xs">
-                          <div className="font-mono text-[11px] font-semibold text-[#0E1B2A] truncate">
+                          <div className="font-mono text-[11px] font-semibold text-[#081224] truncate">
                             {img.fileName}
                           </div>
                           <div className="text-[10px] text-[#526275] mt-0.5 truncate">
                             {SLOPE_ZONE_LABELS[img.slopeZone]?.split(" (")[0] ?? img.slopeZone}
                           </div>
                           <div className="flex items-center justify-between mt-1.5 text-[10px]">
-                            <span className="font-mono text-[#0D7A7A]">
+                            <span className="font-mono text-[#0284C7]">
                               清晰度 {Math.round(img.blurScore)}
                             </span>
-                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[#0E1B2A] font-mono">
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[#081224] font-mono">
                               {imgFindings.length} 检出
                             </span>
                           </div>
@@ -306,7 +306,7 @@ export default function InspectionDetail() {
                     />
 
                     {/* Telemetry & Live Re-run Bar */}
-                    <div className="bg-white border border-[#DCE3EC] rounded-lg p-3.5 space-y-2.5 text-xs">
+                    <div className="bg-white border border-[#D8E4F2] rounded-lg p-3.5 space-y-2.5 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="font-mono text-[11px] text-[#526275] space-x-3">
                           <span>高度 {activeImage.altitudeM}m</span>
@@ -318,7 +318,7 @@ export default function InspectionDetail() {
                           type="button"
                           disabled={analyzeMutation.isPending}
                           onClick={() => analyzeMutation.mutate({ imageId: activeImage.id })}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#0D7A7A] text-white text-[11px] font-medium hover:bg-[#0A6363] disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#0284C7] text-white text-[11px] font-medium hover:bg-[#0A6363] disabled:opacity-50"
                         >
                           {analyzeMutation.isPending ? (
                             <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -333,7 +333,7 @@ export default function InspectionDetail() {
 
                       {activeImage.vlmSummary && (
                         <div className="p-2.5 rounded bg-[#F8FAFC] border border-[#E2E8F0]">
-                          <div className="text-[11px] font-semibold text-[#0E1B2A] mb-0.5">
+                          <div className="text-[11px] font-semibold text-[#081224] mb-0.5">
                             Stage 2 受限 VLM 影像客观描述（{activeImage.modelVersion ?? "ReconAI"}）
                           </div>
                           <p className="text-[#334155] leading-relaxed">{activeImage.vlmSummary}</p>
@@ -372,12 +372,12 @@ export default function InspectionDetail() {
                   />
                 )}
 
-                <div className="bg-white border border-[#DCE3EC] rounded-lg overflow-hidden">
-                  <div className="px-3.5 py-2.5 border-b border-[#DCE3EC] bg-[#FAFBFD] flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#0E1B2A]">
+                <div className="bg-white border border-[#D8E4F2] rounded-lg overflow-hidden">
+                  <div className="px-3.5 py-2.5 border-b border-[#D8E4F2] bg-[#FAFBFD] flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#081224]">
                       当前影像检出项 ({activeImageFindings.length})
                     </span>
-                    <Link href="/review" className="text-[11px] text-[#0D7A7A] hover:underline">
+                    <Link href="/review" className="text-[11px] text-[#0284C7] hover:underline">
                       去人工复核 →
                     </Link>
                   </div>
@@ -439,10 +439,10 @@ export default function InspectionDetail() {
       {/* Curated Open-Source Sample Picker Modal */}
       {showSamplePicker && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg border border-[#DCE3EC] w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden shadow-xl">
-            <div className="px-4 py-3 border-b border-[#DCE3EC] bg-[#FAFBFD] flex items-center justify-between">
+          <div className="bg-white rounded-lg border border-[#D8E4F2] w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden shadow-xl">
+            <div className="px-4 py-3 border-b border-[#D8E4F2] bg-[#FAFBFD] flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-semibold text-[#0E1B2A]">
+                <h3 className="text-sm font-semibold text-[#081224]">
                   从开源实景样本库一键导入并运行实时两阶段 AI 推理
                 </h3>
                 <p className="text-[11px] text-[#526275]">
@@ -452,7 +452,7 @@ export default function InspectionDetail() {
               <button
                 type="button"
                 onClick={() => setShowSamplePicker(false)}
-                className="p-1 text-[#526275] hover:text-[#0E1B2A]"
+                className="p-1 text-[#526275] hover:text-[#081224]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -461,7 +461,7 @@ export default function InspectionDetail() {
               {CURATED_SAMPLE_IMAGES.map(sample => (
                 <div
                   key={sample.id}
-                  className="border border-[#DCE3EC] rounded-lg overflow-hidden flex flex-col bg-white"
+                  className="border border-[#D8E4F2] rounded-lg overflow-hidden flex flex-col bg-white"
                 >
                   <img
                     src={sample.imageUrl}
@@ -471,7 +471,7 @@ export default function InspectionDetail() {
                   <div className="p-3 flex-1 flex flex-col justify-between gap-2 text-xs">
                     <div>
                       <DefectCategoryBadge category={sample.primaryCategory} />
-                      <div className="font-semibold text-[#0E1B2A] mt-1.5">{sample.title}</div>
+                      <div className="font-semibold text-[#081224] mt-1.5">{sample.title}</div>
                       <p className="text-[11px] text-[#526275] mt-1 leading-snug">
                         {sample.expectedNote}
                       </p>
@@ -486,7 +486,7 @@ export default function InspectionDetail() {
                           autoAnalyze: true,
                         })
                       }
-                      className="w-full py-1.5 rounded bg-[#0E1B2A] text-white text-[11px] font-medium hover:bg-[#1B314C] disabled:opacity-50"
+                      className="w-full py-1.5 rounded bg-[#081224] text-white text-[11px] font-medium hover:bg-[#1B314C] disabled:opacity-50"
                     >
                       {importSampleMutation.isPending ? "实时 AI 分析中..." : "导入并运行两阶段推理"}
                     </button>

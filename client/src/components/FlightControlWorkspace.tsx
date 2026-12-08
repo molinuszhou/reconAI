@@ -504,11 +504,11 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
         className={`min-h-[540px] flex items-center justify-center rounded-lg border ${
           isStandalone
             ? "min-h-screen bg-[#09131F] text-slate-300 border-0"
-            : "bg-white text-[#526275] border-[#DCE3EC]"
+            : "bg-white text-[#526275] border-[#D8E4F2]"
         }`}
       >
         <div className="text-center space-y-2">
-          <div className="w-8 h-8 rounded-full border-2 border-[#D96B27] border-t-transparent animate-spin mx-auto" />
+          <div className="w-8 h-8 rounded-full border-2 border-[#0382F9] border-t-transparent animate-spin mx-auto" />
           <div className="text-xs font-mono">正在初始化 CesiumJS 三维地球与斜坡矢量工作台...</div>
         </div>
       </div>
@@ -519,19 +519,19 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
     <div
       className={`flex flex-col h-full ${
         isStandalone
-          ? "bg-[#0E1B2A]/95 text-slate-100 border-l border-slate-700/80"
-          : "bg-white text-[#0E1B2A] border border-[#DCE3EC] rounded-lg"
+          ? "bg-[#081224]/95 text-slate-100 border-l border-slate-700/80"
+          : "bg-white text-[#081224] border border-[#D8E4F2] rounded-lg"
       }`}
     >
       {/* Slope Selector + 5 Workflow Tabs */}
       <div
         className={`p-3 border-b space-y-2.5 ${
-          isStandalone ? "border-slate-700/80" : "border-[#DCE3EC]"
+          isStandalone ? "border-slate-700/80" : "border-[#D8E4F2]"
         }`}
       >
         <div className="flex items-center justify-between gap-2">
           <label className="text-[11px] font-medium opacity-75">当前作业斜坡 (CEDD)</label>
-          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#D96B27]/15 text-[#D96B27] border border-[#D96B27]/30">
+          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#0382F9]/15 text-[#0382F9] border border-[#0382F9]/30">
             {slope.slopeHeightM}m · {slope.slopeAngleDeg}°
           </span>
         </div>
@@ -548,7 +548,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
           className={`w-full px-2.5 py-1.5 rounded text-xs font-medium border focus:outline-none ${
             isStandalone
               ? "bg-slate-900 border-slate-700 text-white"
-              : "bg-[#F5F7F9] border-[#DCE3EC] text-[#0E1B2A]"
+              : "bg-[#F4F8FC] border-[#D8E4F2] text-[#081224]"
           }`}
         >
           {workspace.slopes.map(s => (
@@ -570,7 +570,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
           )}
           <a
             href={`/modeling?slopeId=${slope.id}`}
-            className="shrink-0 font-semibold text-[#D96B27] hover:underline"
+            className="shrink-0 font-semibold text-[#0382F9] hover:underline"
           >
             无模型？快速建模 →
           </a>
@@ -596,13 +596,13 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                 onClick={() => setActiveTab(tab.id)}
                 className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded border transition-colors ${
                   active
-                    ? "bg-[#0E1B2A] text-white border-[#D96B27] font-medium"
+                    ? "bg-[#081224] text-white border-[#0382F9] font-medium"
                     : isStandalone
                       ? "bg-slate-900/70 text-slate-300 border-slate-700/80 hover:bg-slate-800"
-                      : "bg-[#F5F7F9] text-[#526275] border-[#DCE3EC] hover:bg-slate-100"
+                      : "bg-[#F4F8FC] text-[#526275] border-[#D8E4F2] hover:bg-slate-100"
                 }`}
               >
-                <Icon className={`w-3.5 h-3.5 ${active ? "text-[#F4A261]" : ""}`} />
+                <Icon className={`w-3.5 h-3.5 ${active ? "text-[#38BDF8]" : ""}`} />
                 <span className="truncate">{tab.label}</span>
               </button>
             );
@@ -657,9 +657,9 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                       targetClasses,
                     })
                   }
-                  className="py-1.5 px-2 rounded bg-[#0E1B2A] hover:bg-slate-800 disabled:opacity-50 text-white text-[11px] font-medium flex items-center justify-center gap-1"
+                  className="py-1.5 px-2 rounded bg-[#081224] hover:bg-slate-800 disabled:opacity-50 text-white text-[11px] font-medium flex items-center justify-center gap-1"
                 >
-                  <Sparkles className="w-3 h-3 text-[#F4A261]" />
+                  <Sparkles className="w-3 h-3 text-[#38BDF8]" />
                   {runSamplePointCloudMutation.isPending ? "分割中..." : "一键实测示范点云"}
                 </button>
               </div>
@@ -710,10 +710,10 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                         checked
                           ? isStandalone
                             ? "bg-sky-950/70 border-sky-400/70 text-white"
-                            : "bg-[#E8F3F3] border-[#0D7A7A]/50 text-[#0E1B2A] font-medium"
+                            : "bg-[#E8F4FF] border-[#0284C7]/50 text-[#081224] font-medium"
                           : isStandalone
                             ? "bg-slate-900/50 border-slate-800 text-slate-400"
-                            : "bg-slate-50 border-[#DCE3EC] text-[#526275]"
+                            : "bg-slate-50 border-[#D8E4F2] text-[#526275]"
                       }`}
                     >
                       <span
@@ -736,7 +736,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                     targetClasses,
                   })
                 }
-                className="w-full py-2 px-3 rounded-md bg-[#D96B27] hover:bg-[#c35d1e] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm transition-colors"
+                className="w-full py-2 px-3 rounded-md bg-[#0382F9] hover:bg-[#c35d1e] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm transition-colors"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 {extractMutation.isPending
@@ -776,7 +776,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                       className={`p-2 rounded border text-[11px] flex items-start justify-between gap-2 ${
                         isStandalone
                           ? "bg-slate-900/75 border-slate-700/70"
-                          : "bg-[#F8FAFC] border-[#DCE3EC]"
+                          : "bg-[#F8FAFC] border-[#D8E4F2]"
                       }`}
                     >
                       <label className="flex items-start gap-2 cursor-pointer min-w-0 flex-1">
@@ -789,7 +789,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                               enabled: e.target.checked,
                             })
                           }
-                          className="mt-0.5 accent-[#D96B27]"
+                          className="mt-0.5 accent-[#0382F9]"
                         />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
@@ -825,7 +825,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                   className={`w-full px-2.5 py-1.5 rounded text-xs border ${
                     isStandalone
                       ? "bg-slate-900 border-slate-700 text-white"
-                      : "bg-[#F5F7F9] border-[#DCE3EC]"
+                      : "bg-[#F4F8FC] border-[#D8E4F2]"
                   }`}
                 >
                   {DJI_ENTERPRISE_DRONES.map(d => (
@@ -844,7 +844,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                   className={`w-full px-2.5 py-1.5 rounded text-xs border ${
                     isStandalone
                       ? "bg-slate-900 border-slate-700 text-white"
-                      : "bg-[#F5F7F9] border-[#DCE3EC]"
+                      : "bg-[#F4F8FC] border-[#D8E4F2]"
                   }`}
                 >
                   {selectedDrone.payloads.map(p => (
@@ -859,7 +859,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                 <div>
                   <div className="flex justify-between text-[11px]">
                     <span>法向贴坡距</span>
-                    <span className="font-mono font-semibold text-[#D96B27]">{standoffDistM} m</span>
+                    <span className="font-mono font-semibold text-[#0382F9]">{standoffDistM} m</span>
                   </div>
                   <input
                     type="range"
@@ -868,7 +868,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                     step={0.5}
                     value={standoffDistM}
                     onChange={e => setStandoffDistM(Number(e.target.value))}
-                    className="w-full accent-[#D96B27]"
+                    className="w-full accent-[#0382F9]"
                   />
                 </div>
                 <div>
@@ -903,7 +903,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                     step={0.5}
                     value={flightSpeedMs}
                     onChange={e => setFlightSpeedMs(Number(e.target.value))}
-                    className="w-full accent-[#D96B27]"
+                    className="w-full accent-[#0382F9]"
                   />
                 </div>
                 <div>
@@ -916,7 +916,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                     className={`w-full px-2 py-1 rounded text-xs border ${
                       isStandalone
                         ? "bg-slate-900 border-slate-700 text-white"
-                        : "bg-[#F5F7F9] border-[#DCE3EC]"
+                        : "bg-[#F4F8FC] border-[#D8E4F2]"
                     }`}
                   >
                     <option value="standard">标准效率 (75%)</option>
@@ -935,7 +935,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                   className={`w-full px-2.5 py-1.5 rounded text-xs font-mono border ${
                     isStandalone
                       ? "bg-slate-900 border-slate-700 text-white"
-                      : "bg-[#F5F7F9] border-[#DCE3EC]"
+                      : "bg-[#F4F8FC] border-[#D8E4F2]"
                   }`}
                 />
               </div>
@@ -946,7 +946,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                 className={`p-2.5 rounded-md border grid grid-cols-3 gap-2 text-center ${
                   isStandalone
                     ? "bg-slate-900/90 border-slate-700"
-                    : "bg-[#F5F7F9] border-[#DCE3EC]"
+                    : "bg-[#F4F8FC] border-[#D8E4F2]"
                 }`}
               >
                 <div>
@@ -1002,7 +1002,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                   cadPermissionRef: cadRef,
                 })
               }
-              className="w-full py-2 px-3 rounded-md bg-[#0D7A7A] hover:bg-[#096464] disabled:opacity-50 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+              className="w-full py-2 px-3 rounded-md bg-[#0284C7] hover:bg-[#096464] disabled:opacity-50 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
               {generateMissionMutation.isPending
@@ -1014,7 +1014,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
               <div className="flex items-center gap-2">
                 <a
                   href={`/api/missions/${activeMissionId}/kmz`}
-                  className="flex-1 py-2 px-3 rounded-md bg-[#D96B27] hover:bg-[#c35d1e] text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                  className="flex-1 py-2 px-3 rounded-md bg-[#0382F9] hover:bg-[#c35d1e] text-white text-xs font-semibold flex items-center justify-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
                   下载 Pilot 2 (.kmz)
@@ -1044,7 +1044,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                     className={`w-full px-2 py-1.5 rounded text-[11px] border ${
                       isStandalone
                         ? "bg-slate-900 border-slate-700 text-white"
-                        : "bg-[#F5F7F9] border-[#DCE3EC]"
+                        : "bg-[#F4F8FC] border-[#D8E4F2]"
                     }`}
                   >
                     <option value="dji_msdk_v5_app">Recon Pilot App (MSDK v5)</option>
@@ -1062,7 +1062,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                     className={`w-full px-2 py-1.5 rounded text-[11px] border ${
                       isStandalone
                         ? "bg-slate-900 border-slate-700 text-white"
-                        : "bg-[#F5F7F9] border-[#DCE3EC]"
+                        : "bg-[#F4F8FC] border-[#D8E4F2]"
                     }`}
                   />
                 </div>
@@ -1255,7 +1255,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                   });
                   setShowLiveVideoHud(true);
                 }}
-                className="w-full py-1.5 px-2.5 rounded bg-[#0E1B2A] hover:bg-slate-800 text-white text-[11px] font-medium flex items-center justify-center gap-1.5"
+                className="w-full py-1.5 px-2.5 rounded bg-[#081224] hover:bg-slate-800 text-white text-[11px] font-medium flex items-center justify-center gap-1.5"
               >
                 <Save className="w-3 h-3 text-sky-400" />
                 保存图传配置并开启叠加
@@ -1295,11 +1295,11 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                     className={`px-2 py-1 rounded border text-[10px] font-mono flex items-center justify-between gap-2 ${
                       isStandalone
                         ? "bg-slate-900/70 border-slate-800 text-slate-300"
-                        : "bg-slate-50 border-[#DCE3EC] text-[#334155]"
+                        : "bg-slate-50 border-[#D8E4F2] text-[#334155]"
                     }`}
                   >
                     <span className="truncate">
-                      <strong className="text-[#D96B27]">{log.command}</strong> · {log.gatewayType}
+                      <strong className="text-[#0382F9]">{log.command}</strong> · {log.gatewayType}
                     </span>
                     <span className="shrink-0 opacity-70">
                       WP{log.telemetryJson?.waypointIdx ?? 0} · {log.telemetryJson?.batteryPct ?? 95}%
@@ -1467,7 +1467,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                     className={`w-full px-2 py-1.5 rounded text-[11px] font-mono border ${
                       isStandalone
                         ? "bg-slate-900 border-slate-700 text-white"
-                        : "bg-[#F5F7F9] border-[#DCE3EC]"
+                        : "bg-[#F4F8FC] border-[#D8E4F2]"
                     }`}
                   />
                 </div>
@@ -1480,7 +1480,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                     className={`w-full px-2 py-1.5 rounded text-[11px] font-mono border ${
                       isStandalone
                         ? "bg-slate-900 border-slate-700 text-white"
-                        : "bg-[#F5F7F9] border-[#DCE3EC]"
+                        : "bg-[#F4F8FC] border-[#D8E4F2]"
                     }`}
                   />
                 </div>
@@ -1496,7 +1496,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                     className={`w-full px-2 py-1.5 rounded text-[11px] font-mono border ${
                       isStandalone
                         ? "bg-slate-900 border-slate-700 text-white"
-                        : "bg-[#F5F7F9] border-[#DCE3EC]"
+                        : "bg-[#F4F8FC] border-[#D8E4F2]"
                     }`}
                   />
                 </div>
@@ -1510,7 +1510,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                     className={`w-full px-2 py-1.5 rounded text-[11px] font-mono border ${
                       isStandalone
                         ? "bg-slate-900 border-slate-700 text-white"
-                        : "bg-[#F5F7F9] border-[#DCE3EC]"
+                        : "bg-[#F4F8FC] border-[#D8E4F2]"
                     }`}
                   />
                 </div>
@@ -1526,7 +1526,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                     className={`w-full px-2 py-1.5 rounded text-[11px] font-mono border ${
                       isStandalone
                         ? "bg-slate-900 border-slate-700 text-white"
-                        : "bg-[#F5F7F9] border-[#DCE3EC]"
+                        : "bg-[#F4F8FC] border-[#D8E4F2]"
                     }`}
                   />
                 </div>
@@ -1540,7 +1540,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                     className={`w-full px-2 py-1.5 rounded text-[11px] font-mono border ${
                       isStandalone
                         ? "bg-slate-900 border-slate-700 text-white"
-                        : "bg-[#F5F7F9] border-[#DCE3EC]"
+                        : "bg-[#F4F8FC] border-[#D8E4F2]"
                     }`}
                   />
                 </div>
@@ -1554,7 +1554,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                   className={`w-full px-2 py-1.5 rounded text-[11px] border ${
                     isStandalone
                       ? "bg-slate-900 border-slate-700 text-white"
-                      : "bg-[#F5F7F9] border-[#DCE3EC]"
+                      : "bg-[#F4F8FC] border-[#D8E4F2]"
                   }`}
                 >
                   <option value="WGS84 / HK1980 Grid">WGS84 (ITRF2014) + 香港 1980 方格网映射</option>
@@ -1647,9 +1647,9 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
               {!isStandalone && (
                 <Link
                   href="/field-pilot"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#0E1B2A] hover:bg-[#172A40] text-white text-xs font-medium"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#081224] hover:bg-[#102342] text-white text-xs font-medium"
                 >
-                  <ExternalLink className="w-3.5 h-3.5 text-[#F4A261]" />
+                  <ExternalLink className="w-3.5 h-3.5 text-[#38BDF8]" />
                   立即进入独立全屏飞控端 (/field-pilot)
                 </Link>
               )}
@@ -1663,7 +1663,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
               }`}
             >
               <div className="flex items-center gap-2 font-semibold">
-                <Smartphone className="w-4 h-4 text-[#D96B27]" />
+                <Smartphone className="w-4 h-4 text-[#0382F9]" />
                 <span>2. 原生 Android 飞控 App (DJI MSDK v5 · 已扩展)</span>
               </div>
               <p className="text-[11px] opacity-80 leading-relaxed">
@@ -1696,7 +1696,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
   if (isStandalone) {
     return (
       <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#09131F] text-slate-100 select-none">
-        <header className="h-14 shrink-0 px-3 sm:px-4 bg-[#0E1B2A] border-b border-slate-700/80 flex items-center justify-between gap-2 z-20">
+        <header className="h-14 shrink-0 px-3 sm:px-4 bg-[#081224] border-b border-slate-700/80 flex items-center justify-between gap-2 z-20">
           <div className="flex items-center gap-2.5 min-w-0">
             <Link
               href="/flight-control"
@@ -1715,7 +1715,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
                 <span className="font-semibold text-sm tracking-tight text-white">
                   RECON FIELD PILOT
                 </span>
-                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#D96B27]/25 text-[#F4A261] border border-[#D96B27]/50">
+                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#0382F9]/25 text-[#38BDF8] border border-[#0382F9]/50">
                   CESIUM 3D · SatRef
                 </span>
                 <span
@@ -1756,7 +1756,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
               <BatteryCharging className="w-3.5 h-3.5" /> {Math.round(batteryPct)}%
             </div>
             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-slate-200">
-              <Activity className="w-3.5 h-3.5 text-[#F4A261]" /> WP{" "}
+              <Activity className="w-3.5 h-3.5 text-[#38BDF8]" /> WP{" "}
               {previewWaypoints.length > 0 ? activeWaypointIdx + 1 : 0}/{previewWaypoints.length}
             </div>
           </div>
@@ -1779,7 +1779,7 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
               onClick={() => setDrawerOpen(v => !v)}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-medium"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[#F4A261]" />
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#38BDF8]" />
               {drawerOpen ? "收起面板" : "展开面板"}
             </button>
           </div>
@@ -1837,12 +1837,12 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
           )}
         </div>
 
-        <footer className="shrink-0 px-3 sm:px-5 py-2.5 bg-[#0E1B2A] border-t border-slate-700/80 flex flex-wrap items-center justify-between gap-2 z-20">
+        <footer className="shrink-0 px-3 sm:px-5 py-2.5 bg-[#081224] border-t border-slate-700/80 flex flex-wrap items-center justify-between gap-2 z-20">
           <div className="flex items-center gap-2 text-xs font-mono text-slate-300">
             <span>进度 {Math.round(flightProgress * 100)}%</span>
             <div className="w-28 sm:w-40 h-2 rounded-full bg-slate-800 overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-[#D96B27] to-emerald-400 transition-all"
+                className="h-full bg-gradient-to-r from-[#0382F9] to-emerald-400 transition-all"
                 style={{ width: `${Math.round(flightProgress * 100)}%` }}
               />
             </div>
@@ -1965,18 +1965,18 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
           return (
             <div
               key={card.step}
-              className="bg-white border border-[#DCE3EC] rounded-lg p-3.5 flex items-start gap-3"
+              className="bg-white border border-[#D8E4F2] rounded-lg p-3.5 flex items-start gap-3"
             >
-              <div className="w-8 h-8 rounded-md bg-[#0E1B2A] text-[#F4A261] flex items-center justify-center font-mono text-xs font-bold shrink-0">
+              <div className="w-8 h-8 rounded-md bg-[#081224] text-[#38BDF8] flex items-center justify-center font-mono text-xs font-bold shrink-0">
                 {card.step}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <Icon className="w-3.5 h-3.5 text-[#0D7A7A] shrink-0" />
-                  <div className="text-xs font-semibold text-[#0E1B2A] truncate">{card.title}</div>
+                  <Icon className="w-3.5 h-3.5 text-[#0284C7] shrink-0" />
+                  <div className="text-xs font-semibold text-[#081224] truncate">{card.title}</div>
                 </div>
                 <p className="text-[11px] text-[#526275] mt-0.5 line-clamp-1">{card.desc}</p>
-                <div className="font-mono text-[11px] text-[#0D7A7A] font-medium mt-1 truncate">
+                <div className="font-mono text-[11px] text-[#0284C7] font-medium mt-1 truncate">
                   {card.metric}
                 </div>
               </div>
@@ -2033,13 +2033,13 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
           </div>
 
           {/* Live Telemetry, Video HUD Toggle & Simulation Strip */}
-          <div className="bg-[#0E1B2A] text-slate-100 rounded-lg border border-[#1D324A] p-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-[#081224] text-slate-100 rounded-lg border border-[#1A3154] p-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
               <span className="inline-flex items-center gap-1.5 text-emerald-400">
                 <Satellite className="w-3.5 h-3.5" /> {ntripMountpoint}
               </span>
               <span className="text-slate-300">
-                状态: <strong className="text-[#F4A261]">{flightStatus}</strong>
+                状态: <strong className="text-[#38BDF8]">{flightStatus}</strong>
               </span>
               <span className="text-slate-300">
                 航点: {previewWaypoints.length > 0 ? activeWaypointIdx + 1 : 0}/

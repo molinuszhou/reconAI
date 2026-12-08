@@ -99,7 +99,7 @@ export default function Slopes() {
         <button
           type="button"
           onClick={() => setShowCreateModal(true)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-medium bg-[#0E1B2A] text-white hover:bg-[#1A2F48]"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-medium bg-[#081224] text-white hover:bg-[#1A2F48]"
         >
           <Plus className="w-3.5 h-3.5" />
           新增香港登记斜坡
@@ -118,13 +118,13 @@ export default function Slopes() {
           </div>
 
           {/* Selected Slope Engineering Spec Panel */}
-          <div className="xl:col-span-5 bg-white border border-[#DCE3EC] rounded-lg overflow-hidden flex flex-col">
+          <div className="xl:col-span-5 bg-white border border-[#D8E4F2] rounded-lg overflow-hidden flex flex-col">
             {activeSlope ? (
               <>
-                <div className="px-4 py-3 border-b border-[#DCE3EC] bg-[#FAFBFD] flex items-center justify-between gap-2">
+                <div className="px-4 py-3 border-b border-[#D8E4F2] bg-[#FAFBFD] flex items-center justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-base font-bold text-[#0E1B2A]">
+                      <span className="font-mono text-base font-bold text-[#081224]">
                         {activeSlope.slopeNo}
                       </span>
                       <ConsequenceBadge cat={activeSlope.consequenceCategory} />
@@ -150,13 +150,13 @@ export default function Slopes() {
                   <div className="p-3 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] space-y-1.5">
                     <div className="flex justify-between">
                       <span className="text-[#526275]">特征类型</span>
-                      <span className="font-medium text-[#0E1B2A]">
+                      <span className="font-medium text-[#081224]">
                         {FEATURE_TYPE_LABELS[activeSlope.featureType] ?? activeSlope.featureType}
                       </span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-[#526275]">维护责任方</span>
-                      <span className="font-medium text-[#0E1B2A] text-right">
+                      <span className="font-medium text-[#081224] text-right">
                         {activeSlope.responsibleParty}
                       </span>
                     </div>
@@ -185,26 +185,26 @@ export default function Slopes() {
                       表面排水设施清册 (Geoguide 5 附录 B 重点巡检构件)
                     </div>
                     <div className="grid grid-cols-4 gap-2 text-center">
-                      <div className="p-2 rounded bg-[#FAFBFD] border border-[#DCE3EC]">
-                        <div className="font-mono text-sm font-bold text-[#0E1B2A]">
+                      <div className="p-2 rounded bg-[#FAFBFD] border border-[#D8E4F2]">
+                        <div className="font-mono text-sm font-bold text-[#081224]">
                           {activeSlope.drainageInventory?.uChannels ?? 0}
                         </div>
                         <div className="text-[10px] text-[#526275]">U 型渠段</div>
                       </div>
-                      <div className="p-2 rounded bg-[#FAFBFD] border border-[#DCE3EC]">
-                        <div className="font-mono text-sm font-bold text-[#0E1B2A]">
+                      <div className="p-2 rounded bg-[#FAFBFD] border border-[#D8E4F2]">
+                        <div className="font-mono text-sm font-bold text-[#081224]">
                           {activeSlope.drainageInventory?.steppedChannels ?? 0}
                         </div>
                         <div className="text-[10px] text-[#526275]">阶梯急流槽</div>
                       </div>
-                      <div className="p-2 rounded bg-[#FAFBFD] border border-[#DCE3EC]">
-                        <div className="font-mono text-sm font-bold text-[#0E1B2A]">
+                      <div className="p-2 rounded bg-[#FAFBFD] border border-[#D8E4F2]">
+                        <div className="font-mono text-sm font-bold text-[#081224]">
                           {activeSlope.drainageInventory?.catchpits ?? 0}
                         </div>
                         <div className="text-[10px] text-[#526275]">集水/沉砂井</div>
                       </div>
-                      <div className="p-2 rounded bg-[#FAFBFD] border border-[#DCE3EC]">
-                        <div className="font-mono text-sm font-bold text-[#0E1B2A]">
+                      <div className="p-2 rounded bg-[#FAFBFD] border border-[#D8E4F2]">
+                        <div className="font-mono text-sm font-bold text-[#081224]">
                           {activeSlope.drainageInventory?.weepholes ?? 0}
                         </div>
                         <div className="text-[10px] text-[#526275]">排水孔口</div>
@@ -213,7 +213,7 @@ export default function Slopes() {
                   </div>
 
                   {/* Geoguide 5 Frequencies */}
-                  <div className="p-2.5 rounded bg-[#EFF7F7] border border-[#0D7A7A]/20 text-[11px] text-[#0E4A4A]">
+                  <div className="p-2.5 rounded bg-[#EFF7F7] border border-[#0284C7]/20 text-[11px] text-[#0E4A4A]">
                     <div className="font-semibold mb-0.5">
                       Geoguide 5 建议巡检排期（下次日常：{activeSlope.nextRoutineDue ?? "待定"} / 工程师：
                       {activeSlope.nextEngineerDue ?? "待定"}）
@@ -229,13 +229,13 @@ export default function Slopes() {
 
                   {activeSlope.accessPathNotes && (
                     <div className="text-[11px] text-[#526275]">
-                      <span className="font-semibold text-[#0E1B2A]">维护通道备注：</span>
+                      <span className="font-semibold text-[#081224]">维护通道备注：</span>
                       {activeSlope.accessPathNotes}
                     </div>
                   )}
                 </div>
 
-                <div className="px-4 py-3 border-t border-[#DCE3EC] bg-[#FAFBFD] flex items-center justify-between gap-2 text-xs">
+                <div className="px-4 py-3 border-t border-[#D8E4F2] bg-[#FAFBFD] flex items-center justify-between gap-2 text-xs">
                   <span className="text-[#526275] font-mono text-[11px]">
                     航线 {detailData?.missions.length ?? 0} · 巡检 {detailData?.inspections.length ?? 0} · 缺陷{" "}
                     {detailData?.findings.length ?? 0}
@@ -243,13 +243,13 @@ export default function Slopes() {
                   <div className="flex items-center gap-2">
                     <Link
                       href={`/missions?slopeId=${activeSlope.id}`}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-[#0E1B2A] text-white text-[11px] font-medium hover:bg-[#1B314C]"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-[#081224] text-white text-[11px] font-medium hover:bg-[#1B314C]"
                     >
                       <Plane className="w-3 h-3" /> 规划大疆航线
                     </Link>
                     <Link
                       href={`/compare?slopeId=${activeSlope.id}`}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-white border border-[#DCE3EC] text-[#0E1B2A] text-[11px] font-medium hover:bg-slate-50"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-white border border-[#D8E4F2] text-[#081224] text-[11px] font-medium hover:bg-slate-50"
                     >
                       <GitCompareArrows className="w-3 h-3" /> 历史对比
                     </Link>
@@ -263,8 +263,8 @@ export default function Slopes() {
         </div>
 
         {/* Search & Filter Toolbar + Register Table */}
-        <div className="bg-white border border-[#DCE3EC] rounded-lg overflow-hidden">
-          <div className="p-4 border-b border-[#DCE3EC] flex flex-wrap items-center justify-between gap-3 bg-[#FAFBFD]">
+        <div className="bg-white border border-[#D8E4F2] rounded-lg overflow-hidden">
+          <div className="p-4 border-b border-[#D8E4F2] flex flex-wrap items-center justify-between gap-3 bg-[#FAFBFD]">
             <div className="relative flex-1 min-w-[220px] max-w-md">
               <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -272,7 +272,7 @@ export default function Slopes() {
                 value={search}
                 onChange={e => setSearch(e.target.value)}
                 placeholder="检索 CEDD 斜坡编号（如 11SW-D/C241）、名称、地区或责任方..."
-                className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-[#CFD8E3] rounded-md focus:outline-none focus:ring-2 focus:ring-[#0D7A7A]/30"
+                className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-[#CFD8E3] rounded-md focus:outline-none focus:ring-2 focus:ring-[#0284C7]/30"
               />
             </div>
 
@@ -304,7 +304,7 @@ export default function Slopes() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-[#DCE3EC] bg-[#F8FAFC] text-[#526275]">
+                <tr className="border-b border-[#D8E4F2] bg-[#F8FAFC] text-[#526275]">
                   <th className="py-2.5 px-4 font-medium">CEDD 斜坡编号</th>
                   <th className="py-2.5 px-3 font-medium">斜坡名称与地区</th>
                   <th className="py-2.5 px-3 font-medium">权属 / 责任方</th>
@@ -340,11 +340,11 @@ export default function Slopes() {
                           selected ? "bg-[#EFF7F7]/70" : "hover:bg-[#FAFBFD]"
                         }`}
                       >
-                        <td className="py-3 px-4 font-mono font-bold text-[#0E1B2A] whitespace-nowrap">
+                        <td className="py-3 px-4 font-mono font-bold text-[#081224] whitespace-nowrap">
                           {s.slopeNo}
                         </td>
                         <td className="py-3 px-3">
-                          <div className="font-medium text-[#0E1B2A]">{s.name}</div>
+                          <div className="font-medium text-[#081224]">{s.name}</div>
                           <div className="text-[11px] text-[#526275]">{s.district}</div>
                         </td>
                         <td className="py-3 px-3">
@@ -372,7 +372,7 @@ export default function Slopes() {
                             </span>
                           </div>
                         </td>
-                        <td className="py-3 px-4 text-right font-mono tabular-nums text-[#0E1B2A]">
+                        <td className="py-3 px-4 text-right font-mono tabular-nums text-[#081224]">
                           {s.nextRoutineDue ?? "—"}
                         </td>
                       </tr>
@@ -388,15 +388,15 @@ export default function Slopes() {
       {/* Create Slope Modal */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg border border-[#DCE3EC] w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl">
-            <div className="px-5 py-3.5 border-b border-[#DCE3EC] flex items-center justify-between bg-[#FAFBFD]">
-              <h3 className="text-sm font-semibold text-[#0E1B2A]">
+          <div className="bg-white rounded-lg border border-[#D8E4F2] w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl">
+            <div className="px-5 py-3.5 border-b border-[#D8E4F2] flex items-center justify-between bg-[#FAFBFD]">
+              <h3 className="text-sm font-semibold text-[#081224]">
                 登记香港人造斜坡资产（CEDD / GEO 标准字段）
               </h3>
               <button
                 type="button"
                 onClick={() => setShowCreateModal(false)}
-                className="p-1 text-[#526275] hover:text-[#0E1B2A]"
+                className="p-1 text-[#526275] hover:text-[#081224]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -552,7 +552,7 @@ export default function Slopes() {
                 </Field>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-[#DCE3EC]">
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#D8E4F2]">
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
@@ -563,7 +563,7 @@ export default function Slopes() {
                 <button
                   type="submit"
                   disabled={createMutation.isPending}
-                  className="px-4 py-1.5 rounded bg-[#0E1B2A] text-white font-medium hover:bg-[#1B314C] disabled:opacity-50"
+                  className="px-4 py-1.5 rounded bg-[#081224] text-white font-medium hover:bg-[#1B314C] disabled:opacity-50"
                 >
                   {createMutation.isPending ? "保存中..." : "登记斜坡资产"}
                 </button>
@@ -578,9 +578,9 @@ export default function Slopes() {
 
 function MetricMini({ label, value }: { label: string; value: string }) {
   return (
-    <div className="p-2.5 rounded bg-[#FAFBFD] border border-[#DCE3EC]">
+    <div className="p-2.5 rounded bg-[#FAFBFD] border border-[#D8E4F2]">
       <div className="text-[10px] text-[#526275]">{label}</div>
-      <div className="font-mono text-sm font-bold text-[#0E1B2A] mt-0.5 tabular-nums">{value}</div>
+      <div className="font-mono text-sm font-bold text-[#081224] mt-0.5 tabular-nums">{value}</div>
     </div>
   );
 }

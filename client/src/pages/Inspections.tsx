@@ -63,7 +63,7 @@ export default function Inspections() {
             }
             setShowCreate(true);
           }}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-medium bg-[#D96B27] text-white hover:bg-[#C25C1E]"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-medium bg-[#0382F9] text-white hover:bg-[#C25C1E]"
         >
           <Plus className="w-3.5 h-3.5" />
           新建巡检批次
@@ -72,7 +72,7 @@ export default function Inspections() {
     >
       <div className="space-y-4">
         {/* Two-stage pipeline explainer strip */}
-        <div className="bg-white border border-[#DCE3EC] rounded-lg p-4 grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+        <div className="bg-white border border-[#D8E4F2] rounded-lg p-4 grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
           <PipelineStep
             step="01"
             title="影像入库与质量预检"
@@ -97,7 +97,7 @@ export default function Inspections() {
 
         {/* Campaigns Grid */}
         {isLoading ? (
-          <div className="p-8 text-center text-xs text-[#526275] bg-white rounded-lg border border-[#DCE3EC]">
+          <div className="p-8 text-center text-xs text-[#526275] bg-white rounded-lg border border-[#D8E4F2]">
             正在加载巡检批次...
           </div>
         ) : (
@@ -105,13 +105,13 @@ export default function Inspections() {
             {inspections.map(insp => (
               <div
                 key={insp.id}
-                className="bg-white border border-[#DCE3EC] rounded-lg overflow-hidden hover:border-[#0D7A7A]/60 transition-colors flex flex-col justify-between"
+                className="bg-white border border-[#D8E4F2] rounded-lg overflow-hidden hover:border-[#0284C7]/60 transition-colors flex flex-col justify-between"
               >
                 <div className="p-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[#0E1B2A] text-white">
+                        <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[#081224] text-white">
                           {insp.slope?.slopeNo ?? `SLOPE-${insp.slopeId}`}
                         </span>
                         <span className="font-mono text-[11px] text-[#526275]">
@@ -123,7 +123,7 @@ export default function Inspections() {
                           </span>
                         )}
                       </div>
-                      <h3 className="text-sm font-semibold text-[#0E1B2A] mt-2">{insp.title}</h3>
+                      <h3 className="text-sm font-semibold text-[#081224] mt-2">{insp.title}</h3>
                       <p className="text-xs text-[#526275] mt-0.5">
                         {insp.slope?.name} · {TYPE_LABELS[insp.inspectionType] ?? insp.inspectionType}
                       </p>
@@ -141,25 +141,25 @@ export default function Inspections() {
 
                   <div className="grid grid-cols-4 gap-2 text-center bg-[#F8FAFC] border border-[#E2E8F0] rounded-md p-2.5 text-xs">
                     <div>
-                      <div className="font-mono font-bold text-[#0E1B2A]">
+                      <div className="font-mono font-bold text-[#081224]">
                         {insp.qualitySummary?.totalImages ?? 0}
                       </div>
                       <div className="text-[10px] text-[#526275]">入库影像</div>
                     </div>
                     <div>
-                      <div className="font-mono font-bold text-[#0D7A7A]">
+                      <div className="font-mono font-bold text-[#0284C7]">
                         {insp.coverageScorePct}%
                       </div>
                       <div className="text-[10px] text-[#526275]">坡面覆盖率</div>
                     </div>
                     <div>
-                      <div className="font-mono font-bold text-[#0E1B2A]">
+                      <div className="font-mono font-bold text-[#081224]">
                         {insp.findingsCount}
                       </div>
                       <div className="text-[10px] text-[#526275]">AI 检出项</div>
                     </div>
                     <div>
-                      <div className="font-mono font-bold text-[#D96B27]">{insp.pendingCount}</div>
+                      <div className="font-mono font-bold text-[#0382F9]">{insp.pendingCount}</div>
                       <div className="text-[10px] text-[#526275]">待复核</div>
                     </div>
                   </div>
@@ -177,21 +177,21 @@ export default function Inspections() {
                   </div>
                 </div>
 
-                <div className="px-4 py-2.5 bg-[#FAFBFD] border-t border-[#DCE3EC] flex items-center justify-between gap-2 text-xs">
+                <div className="px-4 py-2.5 bg-[#FAFBFD] border-t border-[#D8E4F2] flex items-center justify-between gap-2 text-xs">
                   <span className="text-[11px] text-[#526275] truncate">{insp.droneUsed}</span>
                   <div className="flex items-center gap-2 shrink-0">
                     <Link
                       href={`/inspections/${insp.id}`}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-[#0E1B2A] text-white text-[11px] font-medium hover:bg-[#1B314C]"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-[#081224] text-white text-[11px] font-medium hover:bg-[#1B314C]"
                     >
                       <ScanEye className="w-3.5 h-3.5" />
                       影像上传与 AI 分析
                     </Link>
                     <Link
                       href={`/reports?inspectionId=${insp.id}`}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-white border border-[#DCE3EC] text-[#0E1B2A] text-[11px] font-medium hover:bg-slate-50"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-white border border-[#D8E4F2] text-[#081224] text-[11px] font-medium hover:bg-slate-50"
                     >
-                      <FileSpreadsheet className="w-3.5 h-3.5 text-[#0D7A7A]" />
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-[#0284C7]" />
                       附录 B 草案
                     </Link>
                   </div>
@@ -205,16 +205,16 @@ export default function Inspections() {
       {/* Create Batch Modal */}
       {showCreate && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg border border-[#DCE3EC] w-full max-w-lg shadow-xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-[#DCE3EC] bg-[#FAFBFD] flex items-center justify-between">
+          <div className="bg-white rounded-lg border border-[#D8E4F2] w-full max-w-lg shadow-xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[#D8E4F2] bg-[#FAFBFD] flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Upload className="w-4 h-4 text-[#D96B27]" />
-                <h3 className="text-sm font-semibold text-[#0E1B2A]">新建无人机巡检影像批次</h3>
+                <Upload className="w-4 h-4 text-[#0382F9]" />
+                <h3 className="text-sm font-semibold text-[#081224]">新建无人机巡检影像批次</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowCreate(false)}
-                className="p-1 text-[#526275] hover:text-[#0E1B2A]"
+                className="p-1 text-[#526275] hover:text-[#081224]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -341,7 +341,7 @@ export default function Inspections() {
                 />
               </label>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-[#DCE3EC]">
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#D8E4F2]">
                 <button
                   type="button"
                   onClick={() => setShowCreate(false)}
@@ -352,7 +352,7 @@ export default function Inspections() {
                 <button
                   type="submit"
                   disabled={createMutation.isPending}
-                  className="px-4 py-1.5 rounded bg-[#D96B27] text-white font-medium hover:bg-[#C25C1E] disabled:opacity-50"
+                  className="px-4 py-1.5 rounded bg-[#0382F9] text-white font-medium hover:bg-[#C25C1E] disabled:opacity-50"
                 >
                   {createMutation.isPending ? "创建中..." : "创建并进入影像入库"}
                 </button>
@@ -369,10 +369,10 @@ function PipelineStep({ step, title, desc }: { step: string; title: string; desc
   return (
     <div className="p-3 rounded-md bg-[#FAFBFD] border border-[#E2E8F0]">
       <div className="flex items-center gap-2">
-        <span className="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded bg-[#0E1B2A] text-[#F4A261]">
+        <span className="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded bg-[#081224] text-[#38BDF8]">
           {step}
         </span>
-        <span className="font-semibold text-[#0E1B2A]">{title}</span>
+        <span className="font-semibold text-[#081224]">{title}</span>
       </div>
       <p className="text-[11px] text-[#526275] mt-1.5 leading-relaxed">{desc}</p>
     </div>

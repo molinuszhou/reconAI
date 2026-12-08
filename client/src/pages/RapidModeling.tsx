@@ -245,7 +245,7 @@ export default function RapidModeling() {
               setActiveJobId(null);
               setPreviewWaypoints([]);
             }}
-            className="h-9 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-[#0E1B2A] shadow-xs"
+            className="h-9 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-[#081224] shadow-xs"
           >
             {slopes.map(s => (
               <option key={s.id} value={s.id}>
@@ -260,9 +260,9 @@ export default function RapidModeling() {
           </select>
           <Link
             href="/flight-control"
-            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md bg-[#0E1B2A] hover:bg-[#172A40] text-white text-xs font-medium transition-colors"
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md bg-[#081224] hover:bg-[#102342] text-white text-xs font-medium transition-colors"
           >
-            <Radar className="w-3.5 h-3.5 text-[#F4A261]" />
+            <Radar className="w-3.5 h-3.5 text-[#38BDF8]" />
             前往三维自动飞控
           </Link>
         </div>
@@ -300,12 +300,12 @@ export default function RapidModeling() {
                 item.done
                   ? "border-emerald-300 bg-emerald-50/40"
                   : item.active
-                    ? "border-[#D96B27] ring-1 ring-[#D96B27]/20"
+                    ? "border-[#0382F9] ring-1 ring-[#0382F9]/20"
                     : "border-slate-200"
               }`}
             >
               <div className="flex items-center justify-between mb-1">
-                <span className="font-mono text-[11px] font-semibold tracking-wider text-[#D96B27]">
+                <span className="font-mono text-[11px] font-semibold tracking-wider text-[#0382F9]">
                   {item.step}
                 </span>
                 {item.done ? (
@@ -318,7 +318,7 @@ export default function RapidModeling() {
                   </span>
                 )}
               </div>
-              <div className="text-sm font-semibold text-[#0E1B2A]">
+              <div className="text-sm font-semibold text-[#081224]">
                 {item.title}
               </div>
               <p className="text-xs text-slate-600 mt-1 leading-relaxed">
@@ -334,9 +334,9 @@ export default function RapidModeling() {
           <div className="xl:col-span-5 space-y-4">
             {/* Step 1 Card: Zero-Model Oblique Photogrammetry Flight Planner */}
             <div className="rounded-lg border border-slate-200 bg-white shadow-xs overflow-hidden">
-              <div className="px-4 py-3 bg-[#0E1B2A] text-white flex items-center justify-between">
+              <div className="px-4 py-3 bg-[#081224] text-white flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Compass className="w-4 h-4 text-[#F4A261]" />
+                  <Compass className="w-4 h-4 text-[#38BDF8]" />
                   <span className="text-sm font-semibold">
                     ① 零底模自动建模航线规划
                   </span>
@@ -348,8 +348,8 @@ export default function RapidModeling() {
               <div className="p-4 space-y-3.5">
                 {activeSlope && (
                   <div className="rounded-md bg-slate-50 border border-slate-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-2 text-[#0E1B2A]">
-                      <Mountain className="w-3.5 h-3.5 text-[#D96B27]" />
+                    <div className="flex items-center gap-2 text-[#081224]">
+                      <Mountain className="w-3.5 h-3.5 text-[#0382F9]" />
                       <span className="font-medium">{activeSlope.name}</span>
                       <span className="font-mono text-slate-500">
                         H={activeSlope.slopeHeightM}m · {activeSlope.slopeAngleDeg}°
@@ -390,12 +390,12 @@ export default function RapidModeling() {
                           onClick={() => handlePatternChange(key)}
                           className={`w-full text-left px-3 py-2 rounded-md border transition-colors ${
                             active
-                              ? "border-[#D96B27] bg-orange-50/60"
+                              ? "border-[#0382F9] bg-orange-50/60"
                               : "border-slate-200 hover:bg-slate-50"
                           }`}
                         >
                           <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold text-[#0E1B2A]">
+                            <span className="text-xs font-semibold text-[#081224]">
                               {meta?.zh ?? key}
                             </span>
                             <span className="font-mono text-[10px] text-slate-500">
@@ -496,7 +496,7 @@ export default function RapidModeling() {
                         flightSpeedMs,
                       });
                     }}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-md bg-[#D96B27] hover:bg-[#C25B1D] disabled:opacity-50 text-white text-xs font-semibold transition-colors"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-md bg-[#0382F9] hover:bg-[#C25B1D] disabled:opacity-50 text-white text-xs font-semibold transition-colors"
                   >
                     {planFlightMutation.isPending ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -508,9 +508,9 @@ export default function RapidModeling() {
                   {activeJob?.missionId && (
                     <a
                       href={`/api/missions/${activeJob.missionId}/kmz`}
-                      className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-[#0E1B2A]"
+                      className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-[#081224]"
                     >
-                      <Download className="w-3.5 h-3.5 text-[#D96B27]" />
+                      <Download className="w-3.5 h-3.5 text-[#0382F9]" />
                       导出 WPML .kmz
                     </a>
                   )}
@@ -520,7 +520,7 @@ export default function RapidModeling() {
 
             {/* Step 2 Card: Server-Side Rapid 3D Reconstruction */}
             <div className="rounded-lg border border-slate-200 bg-white shadow-xs overflow-hidden">
-              <div className="px-4 py-3 bg-[#142538] text-white flex items-center justify-between">
+              <div className="px-4 py-3 bg-[#0E1E38] text-white flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Cpu className="w-4 h-4 text-sky-400" />
                   <span className="text-sm font-semibold">
@@ -534,7 +534,7 @@ export default function RapidModeling() {
               <div className="p-4 space-y-3">
                 <p className="text-xs text-slate-600 leading-relaxed">
                   无人机执飞回传多视角照片后，可在此直接上传实拍 JPG/PNG 照片，或一键调用香港边坡多视角示范航拍集，由服务端 Python 摄影测量引擎实时完成
-                  <strong className="text-[#0E1B2A]">
+                  <strong className="text-[#081224]">
                     {" "}
                     ORB+RANSAC 特征空三 → UV 实景纹理烘焙 → 二进制 .glb & OGC 3D Tiles 1.1 & .ply
                   </strong>
@@ -626,7 +626,7 @@ export default function RapidModeling() {
                   <div className="grid grid-cols-3 gap-2 pt-1">
                     <div className="rounded bg-slate-50 border border-slate-200 p-2">
                       <div className="text-[10px] text-slate-500">空三特征 / 匹配对</div>
-                      <div className="font-mono text-xs font-bold text-[#0E1B2A]">
+                      <div className="font-mono text-xs font-bold text-[#081224]">
                         {activeJob.keypointsCount?.toLocaleString()} /{" "}
                         {activeJob.matchedPairsCount?.toLocaleString()}
                       </div>
@@ -745,10 +745,10 @@ export default function RapidModeling() {
                         <button
                           type="button"
                           onClick={() => setLocation("/flight-control")}
-                          className="inline-flex items-center gap-1 h-9 px-3 rounded-md bg-[#0E1B2A] hover:bg-[#172A40] text-white text-xs font-medium"
+                          className="inline-flex items-center gap-1 h-9 px-3 rounded-md bg-[#081224] hover:bg-[#102342] text-white text-xs font-medium"
                         >
                           进入三维飞控
-                          <ExternalLink className="w-3.5 h-3.5 text-[#F4A261]" />
+                          <ExternalLink className="w-3.5 h-3.5 text-[#38BDF8]" />
                         </button>
                       )}
                     </div>
@@ -767,8 +767,8 @@ export default function RapidModeling() {
             <div className="rounded-lg border border-slate-200 bg-white shadow-xs overflow-hidden">
               <div className="px-4 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
                 <div className="flex items-center gap-2">
-                  <Layers className="w-4 h-4 text-[#D96B27]" />
-                  <span className="text-xs font-semibold text-[#0E1B2A]">
+                  <Layers className="w-4 h-4 text-[#0382F9]" />
+                  <span className="text-xs font-semibold text-[#081224]">
                     CesiumJS 实时预览：
                     {previewTilesetUrl
                       ? "已重建 OGC 3D Tiles 1.1 实景三维网格"
@@ -786,7 +786,7 @@ export default function RapidModeling() {
                   <button
                     type="button"
                     onClick={() => overviewQuery.refetch()}
-                    className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-[#0E1B2A]"
+                    className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-[#081224]"
                   >
                     <RefreshCw className="w-3.5 h-3.5" /> 刷新
                   </button>
@@ -819,9 +819,9 @@ export default function RapidModeling() {
             {activeJob &&
               Array.isArray(activeJob.logsJson) &&
               activeJob.logsJson.length > 0 && (
-                <div className="rounded-lg border border-slate-200 bg-[#0E1B2A] text-slate-200 p-4">
+                <div className="rounded-lg border border-slate-200 bg-[#081224] text-slate-200 p-4">
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-semibold text-[#F4A261] font-mono">
+                    <span className="text-xs font-semibold text-[#38BDF8] font-mono">
                       SERVER PHOTOGRAMMETRY PIPELINE LOGS · {activeJob.jobCode}
                     </span>
                     <span className="text-[11px] text-slate-400 font-mono">
@@ -850,7 +850,7 @@ export default function RapidModeling() {
         <div className="rounded-lg border border-slate-200 bg-white shadow-xs overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
             <div>
-              <h3 className="text-sm font-semibold text-[#0E1B2A]">
+              <h3 className="text-sm font-semibold text-[#081224]">
                 快速建模任务与已发布 3D Tiles 资产目录
               </h3>
               <p className="text-xs text-slate-500">
@@ -891,7 +891,7 @@ export default function RapidModeling() {
                           isSelected ? "bg-orange-50/50" : "hover:bg-slate-50"
                         }`}
                       >
-                        <td className="py-2.5 px-4 font-mono font-semibold text-[#0E1B2A]">
+                        <td className="py-2.5 px-4 font-mono font-semibold text-[#081224]">
                           {j.jobCode}
                         </td>
                         <td className="py-2.5 px-3">

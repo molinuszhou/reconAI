@@ -46,15 +46,15 @@ export function HkSlopeMap({ slopes, selectedSlopeId, onSelectSlope }: HkSlopeMa
   const pinColor = (cat: string) => {
     if (cat === "cat1") return "#C82829";
     if (cat === "cat2") return "#D96B27";
-    return "#0D7A7A";
+    return "#0284C7";
   };
 
   return (
-    <div className="bg-white border border-[#DCE3EC] rounded-lg overflow-hidden">
-      <div className="px-4 py-3 border-b border-[#DCE3EC] flex items-center justify-between gap-2 bg-[#FAFBFD]">
+    <div className="bg-white border border-[#D8E4F2] rounded-lg overflow-hidden">
+      <div className="px-4 py-3 border-b border-[#D8E4F2] flex items-center justify-between gap-2 bg-[#FAFBFD]">
         <div className="flex items-center gap-2">
-          <Compass className="w-4 h-4 text-[#0D7A7A]" />
-          <span className="text-sm font-semibold text-[#0E1B2A]">
+          <Compass className="w-4 h-4 text-[#0284C7]" />
+          <span className="text-sm font-semibold text-[#081224]">
             香港登记人造斜坡地理分布（CEDD / HK80-WGS84 坐标）
           </span>
         </div>
@@ -66,7 +66,7 @@ export function HkSlopeMap({ slopes, selectedSlopeId, onSelectSlope }: HkSlopeMa
             <span className="w-2.5 h-2.5 rounded-full bg-[#D96B27]" /> Cat 2
           </span>
           <span className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#0D7A7A]" /> Cat 3
+            <span className="w-2.5 h-2.5 rounded-full bg-[#0284C7]" /> Cat 3
           </span>
         </div>
       </div>
@@ -172,15 +172,15 @@ export function HkSlopeMap({ slopes, selectedSlopeId, onSelectSlope }: HkSlopeMa
                     width="94"
                     height="17"
                     rx="3"
-                    fill={isSelected ? "#0E1B2A" : "rgba(255,255,255,0.92)"}
-                    stroke={isSelected ? "#0E1B2A" : "#CBD5E1"}
+                    fill={isSelected ? "#081224" : "rgba(255,255,255,0.92)"}
+                    stroke={isSelected ? "#081224" : "#CBD5E1"}
                     strokeWidth="0.8"
                   />
                   <text
                     x="5"
                     y="3"
                     className={`font-mono text-[9.5px] font-medium ${
-                      isSelected ? "fill-white" : "fill-[#0E1B2A]"
+                      isSelected ? "fill-white" : "fill-[#081224]"
                     }`}
                   >
                     {s.slopeNo}
@@ -193,10 +193,10 @@ export function HkSlopeMap({ slopes, selectedSlopeId, onSelectSlope }: HkSlopeMa
 
         {/* Bottom Info Strip for Active Slope */}
         {activeSlope && (
-          <div className="px-4 py-2.5 bg-white border-t border-[#DCE3EC] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="px-4 py-2.5 bg-white border-t border-[#D8E4F2] flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 min-w-0">
               <MapPin className="w-3.5 h-3.5 text-[#D96B27] shrink-0" />
-              <span className="font-mono font-semibold text-[#0E1B2A]">{activeSlope.slopeNo}</span>
+              <span className="font-mono font-semibold text-[#081224]">{activeSlope.slopeNo}</span>
               <span className="text-[#334155] truncate">{activeSlope.name}</span>
             </div>
             <div className="flex items-center gap-3 font-mono text-[11px] text-[#526275] tabular-nums">

@@ -133,7 +133,7 @@ function enuToCartesian(
 /** Build a crisp SVG billboard icon for the animated DJI Enterprise quadcopter on the Cesium globe */
 function createDroneBillboardDataUrl(): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 56 56">
-    <circle cx="28" cy="28" r="25" fill="#0E1B2A" fill-opacity="0.88" stroke="#F97316" stroke-width="2.5"/>
+    <circle cx="28" cy="28" r="25" fill="#081224" fill-opacity="0.88" stroke="#F97316" stroke-width="2.5"/>
     <line x1="14" y1="14" x2="42" y2="42" stroke="#94A3B8" stroke-width="3" stroke-linecap="round"/>
     <line x1="42" y1="14" x2="14" y2="42" stroke="#94A3B8" stroke-width="3" stroke-linecap="round"/>
     <circle cx="14" cy="14" r="6" fill="none" stroke="#38BDF8" stroke-width="2"/>
@@ -618,7 +618,7 @@ export const SlopeCesiumScene: React.FC<SlopeCesiumSceneProps> = ({
         text: `${slopeNo} · ${slopeName}`,
         font: "600 12px Noto Sans SC, sans-serif",
         fillColor: Cesium.Color.WHITE,
-        backgroundColor: Cesium.Color.fromCssColorString("#0E1B2A").withAlpha(0.82),
+        backgroundColor: Cesium.Color.fromCssColorString("#081224").withAlpha(0.82),
         showBackground: true,
         backgroundPadding: new Cesium.Cartesian2(8, 4),
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
@@ -724,7 +724,7 @@ export const SlopeCesiumScene: React.FC<SlopeCesiumSceneProps> = ({
             point: {
               pixelSize: vec.enabled ? 9 : 5,
               color: baseColor.withAlpha(alpha),
-              outlineColor: Cesium.Color.fromCssColorString("#0E1B2A"),
+              outlineColor: Cesium.Color.fromCssColorString("#081224"),
               outlineWidth: 1.5,
             },
           });
@@ -1033,7 +1033,7 @@ export const SlopeCesiumScene: React.FC<SlopeCesiumSceneProps> = ({
   return (
     <div
       className={`relative w-full h-full min-h-[450px] rounded-lg overflow-hidden border ${
-        theme === "field" ? "border-slate-700/80 bg-[#09131F]" : "border-[#1D324A] bg-[#0B1522]"
+        theme === "field" ? "border-slate-700/80 bg-[#09131F]" : "border-[#1A3154] bg-[#0B1522]"
       } ${className}`}
     >
       {/* CesiumJS WebGL Globe Mount */}
@@ -1103,7 +1103,7 @@ export const SlopeCesiumScene: React.FC<SlopeCesiumSceneProps> = ({
                 onClick={() => setCameraMode(cam.id)}
                 className={`px-2 py-0.5 rounded transition-colors ${
                   cameraMode === cam.id
-                    ? "bg-[#D96B27] text-white font-medium"
+                    ? "bg-[#0382F9] text-white font-medium"
                     : "text-slate-300 hover:text-white"
                 }`}
               >
@@ -1261,7 +1261,7 @@ export const SlopeCesiumScene: React.FC<SlopeCesiumSceneProps> = ({
       {/* 3D Tiles URL Loader Modal */}
       {tilesModalOpen && (
         <div className="absolute inset-0 z-30 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-lg bg-[#0E1B2A] border border-slate-700 text-slate-100 shadow-2xl p-4 space-y-3">
+          <div className="w-full max-w-lg rounded-lg bg-[#081224] border border-slate-700 text-slate-100 shadow-2xl p-4 space-y-3">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-semibold">加载 Cesium 3D Tiles 实景三维模型</h3>
@@ -1359,7 +1359,7 @@ export const SlopeCesiumScene: React.FC<SlopeCesiumSceneProps> = ({
                 type="button"
                 disabled={tilesLoading || !tilesUrlInput.trim()}
                 onClick={() => handleLoad3DTiles()}
-                className="px-3.5 py-1.5 rounded text-xs font-medium bg-[#D96B27] hover:bg-[#c35d1e] disabled:opacity-50 text-white"
+                className="px-3.5 py-1.5 rounded text-xs font-medium bg-[#0382F9] hover:bg-[#c35d1e] disabled:opacity-50 text-white"
               >
                 {tilesLoading ? "加载中..." : "加载并飞至模型"}
               </button>
