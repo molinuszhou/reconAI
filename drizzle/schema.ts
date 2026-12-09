@@ -568,3 +568,45 @@ export const asyncJobs = mysqlTable("asyncJobs", {
 
 export type AsyncJob = typeof asyncJobs.$inferSelect;
 export type InsertAsyncJob = typeof asyncJobs.$inferInsert;
+
+export const pilotInquiries = mysqlTable("pilotInquiries", {
+  id: int("id").autoincrement().primaryKey(),
+  inquiryCode: varchar("inquiryCode", { length: 64 }).notNull().unique(),
+  organizationName: varchar("organizationName", { length: 160 }).notNull(),
+  organizationType: mysqlEnum("organizationType", [
+    "property_management",
+    "engineering_consultant",
+    "rge_firm",
+    "contractor",
+    "government_ngo",
+    "investor_partner",
+    "other",
+  ])
+    .default("property_management")
+    .notNull(),
+  contactName: varchar("contactName", { length: 80 }).notNull(),
+  contactTitle: varchar("contactTitle", { length: 80 }),
+  email: varchar("email", { length: 200 }).notNull(),
+  phone: varchar("phone", { length: 48 }).notNull(),
+  district: varchar("district", { length: 80 }).notNull(),
+  slopeCountRange: varchar("slopeCountRange", { length: 48 }).notNull(),
+  preferredFormat: mysqlEnum("preferredFormat", [
+    "format1_cloud",
+    "format2_edge",
+    "format3_dock",
+    "format4_mobile",
+  ])
+    .default("format1_cloud")
+    .notNull(),
+  hasExistingDrone: boolean("hasExistingDrone").default(false).notNull(),
+  slopeRefs: text("slopeRefs"),
+  notes: text("notes"),
+  locale: varchar("locale", { length: 16 }).default("zh-HK").notNull(),
+  status: mysqlEnum("status", ["new", "contacted", "scheduled", "completed"])
+    .default("new")
+    .notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type PilotInquiry = typeof pilotInquiries.$inferSelect;
+export type InsertPilotInquiry = typeof pilotInquiries.$inferInsert;

@@ -122,3 +122,7 @@ cv-detector-service/*.pt
 cv-detector-service/*.ts
 yoloe11_vlm_benchmark.png
 cv-detector-service/published_models/
+slope_defect_samples/
+marketing/*.mp4
+marketing/audio/
+marketing/frames/

@@ -14,6 +14,7 @@ import {
   InsertInspectionImage,
   InsertMission,
   InsertModelingJob,
+  InsertPilotInquiry,
   InsertReportExport,
   InsertSlope,
   InsertSlope3dVector,
@@ -22,6 +23,7 @@ import {
   inspections,
   missions,
   modelingJobs,
+  pilotInquiries,
   reportExports,
   slope3dVectors,
   slopes,
@@ -465,4 +467,25 @@ export async function updateModelingJob(id: number, patch: Partial<InsertModelin
   const db = await requireDb();
   await db.update(modelingJobs).set(patch).where(eq(modelingJobs.id, id));
   return getModelingJobById(id);
+}
+
+// --- Hong Kong Pilot Booking Inquiries ---
+export async function createPilotInquiry(data: InsertPilotInquiry) {
+  const db = await requireDb();
+  const [res] = await db.insert(pilotInquiries).values(data);
+  const rows = await db
+    .select()
+    .from(pilotInquiries)
+    .where(eq(pilotInquiries.id, Number(res.insertId)))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function listPilotInquiries(limit = 30) {
+  const db = await requireDb();
+  return db
+    .select()
+    .from(pilotInquiries)
+    .orderBy(desc(pilotInquiries.createdAt))
+    .limit(limit);
 }

@@ -22,6 +22,7 @@ const Compare = lazy(() => import("./pages/Compare"));
 const FlightControl = lazy(() => import("./pages/FlightControl"));
 const FieldPilot = lazy(() => import("./pages/FieldPilot"));
 const RapidModeling = lazy(() => import("./pages/RapidModeling"));
+const ProductWebsite = lazy(() => import("./pages/ProductWebsite"));
 
 function PageLoader() {
   return (
@@ -36,6 +37,8 @@ function Router() {
     <Suspense fallback={<PageLoader />}>
       <Switch>
         <Route path="/" component={Dashboard} />
+        <Route path="/website" component={ProductWebsite} />
+        <Route path="/product" component={ProductWebsite} />
         <Route path="/slopes" component={Slopes} />
         <Route path="/missions" component={Missions} />
         <Route path="/modeling" component={RapidModeling} />

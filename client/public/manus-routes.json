@@ -1,7 +1,10 @@
 {
   "routes": [
     { "path": "/", "title": "总览与试点看板 — Recon AI" },
+    { "path": "/website", "title": "Recon AI 三语产品官网与香港试点预约" },
+    { "path": "/product", "title": "Recon AI Product Website" },
     { "path": "/slopes", "title": "香港斜坡资产台账 — Recon AI" },
+    { "path": "/modeling", "title": "快速实景三维建模与发布 — Recon AI" },
     { "path": "/flight-control", "title": "实景三维自动航线与大疆飞控中心 (CesiumJS) — Recon AI" },
     { "path": "/field-pilot", "title": "Recon AI Field Pilot 独立现场飞控终端 (PWA) — Recon AI" },
     { "path": "/missions", "title": "大疆航线规划与 WPML 导出 — Recon AI" },

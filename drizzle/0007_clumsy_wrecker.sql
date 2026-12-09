@@ -1,0 +1,21 @@
+CREATE TABLE `pilotInquiries` (
+	`id` int AUTO_INCREMENT NOT NULL,
+	`inquiryCode` varchar(64) NOT NULL,
+	`organizationName` varchar(160) NOT NULL,
+	`organizationType` enum('property_management','engineering_consultant','rge_firm','contractor','government_ngo','investor_partner','other') NOT NULL DEFAULT 'property_management',
+	`contactName` varchar(80) NOT NULL,
+	`contactTitle` varchar(80),
+	`email` varchar(200) NOT NULL,
+	`phone` varchar(48) NOT NULL,
+	`district` varchar(80) NOT NULL,
+	`slopeCountRange` varchar(48) NOT NULL,
+	`preferredFormat` enum('format1_cloud','format2_edge','format3_dock','format4_mobile') NOT NULL DEFAULT 'format1_cloud',
+	`hasExistingDrone` boolean NOT NULL DEFAULT false,
+	`slopeRefs` text,
+	`notes` text,
+	`locale` varchar(16) NOT NULL DEFAULT 'zh-HK',
+	`status` enum('new','contacted','scheduled','completed') NOT NULL DEFAULT 'new',
+	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	CONSTRAINT `pilotInquiries_id` PRIMARY KEY(`id`),
+	CONSTRAINT `pilotInquiries_inquiryCode_unique` UNIQUE(`inquiryCode`)
+);

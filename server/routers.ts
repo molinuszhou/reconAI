@@ -2338,6 +2338,83 @@ export const appRouter = router({
         return { queuedCount: queued.length, jobKeys: queued };
       }),
   }),
+
+  // =====================================================================
+  // 12. Public Product Website — Hong Kong Pilot Booking Inquiries
+  // =====================================================================
+  inquiries: router({
+    submit: publicProcedure
+      .input(
+        z.object({
+          organizationName: z.string().trim().min(2).max(160),
+          organizationType: z.enum([
+            "property_management",
+            "engineering_consultant",
+            "rge_firm",
+            "contractor",
+            "government_ngo",
+            "investor_partner",
+            "other",
+          ]),
+          contactName: z.string().trim().min(2).max(80),
+          contactTitle: z.string().trim().max(80).optional(),
+          email: z.string().trim().email().max(200),
+          phone: z.string().trim().min(6).max(48),
+          district: z.string().trim().min(2).max(80),
+          slopeCountRange: z.string().trim().min(1).max(48),
+          preferredFormat: z
+            .enum(["format1_cloud", "format2_edge", "format3_dock", "format4_mobile"])
+            .default("format1_cloud"),
+          hasExistingDrone: z.boolean().default(false),
+          slopeRefs: z.string().trim().max(500).optional(),
+          notes: z.string().trim().max(1500).optional(),
+          locale: z.enum(["zh-HK", "en", "zh-CN"]).default("zh-HK"),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const stamp = new Date().toISOString().slice(2, 10).replace(/-/g, "");
+        const rand = String(Math.floor(1000 + Math.random() * 9000));
+        const inquiryCode = `PILOT-HK-${stamp}-${rand}`;
+        const created = await db.createPilotInquiry({
+          inquiryCode,
+          organizationName: input.organizationName,
+          organizationType: input.organizationType,
+          contactName: input.contactName,
+          contactTitle: input.contactTitle || null,
+          email: input.email,
+          phone: input.phone,
+          district: input.district,
+          slopeCountRange: input.slopeCountRange,
+          preferredFormat: input.preferredFormat,
+          hasExistingDrone: input.hasExistingDrone,
+          slopeRefs: input.slopeRefs || null,
+          notes: input.notes || null,
+          locale: input.locale,
+          status: "new",
+        });
+        if (created) {
+          await db.createAuditLog({
+            entityType: "inspection",
+            entityId: created.id,
+            action: "PILOT_INQUIRY_SUBMITTED",
+            actorName: input.contactName,
+            actorRole: input.organizationName,
+            modelVersion: `website-${input.locale}`,
+            afterJson: {
+              inquiryCode,
+              district: input.district,
+              slopeCountRange: input.slopeCountRange,
+              preferredFormat: input.preferredFormat,
+            },
+            notes: `官网收到香港试点预约 ${inquiryCode}（${input.organizationName} / ${input.contactName}）`,
+          });
+        }
+        return created;
+      }),
+    list: publicProcedure
+      .input(z.object({ limit: z.number().min(1).max(50).default(20) }).optional())
+      .query(async ({ input }) => db.listPilotInquiries(input?.limit ?? 20)),
+  }),
 });
 
 async function persistImageAnalysisResult(

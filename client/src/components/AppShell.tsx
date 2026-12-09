@@ -173,6 +173,13 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
             <ExternalLink className="w-3 h-3" />
             <span>{t("nav.fieldPilot")}</span>
           </Link>
+          <Link
+            href="/website"
+            className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded bg-[#102342] hover:bg-[#193561] text-slate-100 border border-[#244474] text-[11px] font-medium transition-colors"
+          >
+            <Globe className="w-3 h-3 text-[#38BDF8]" />
+            <span>{locale === "en" ? "Product Website" : locale === "zh-HK" ? "三語產品官網" : "三语产品官网"}</span>
+          </Link>
           <div className="pt-1 border-t border-[#1D3860] flex items-center justify-between text-[10px] font-mono text-slate-400">
             <span>DJI Enterprise WPML</span>
             <span className="text-emerald-400">{t("status.ready")}</span>
