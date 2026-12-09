@@ -26,6 +26,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Setup Typst (for Geoguide 5 Appendix B PDF test)
+        uses: typst-community/setup-typst@v4
+
       - name: TypeScript type check
         run: pnpm check
 
