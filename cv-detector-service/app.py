@@ -41,6 +41,7 @@ from photogrammetry import (
     ReconstructResponse,
     run_rapid_3d_reconstruction,
 )
+from pdpo_redactor import redact_pdpo_image
 
 CLASSES = [
     "siltation",
@@ -470,6 +471,24 @@ def detect_frame(req: DetectRequest) -> DetectResponse:
 @app.post("/photogrammetry/reconstruct", response_model=ReconstructResponse)
 def photogrammetry_reconstruct(req: ReconstructRequest) -> ReconstructResponse:
     return run_rapid_3d_reconstruction(req)
+
+
+class PdpoRedactRequest(BaseModel):
+    image_base64: str
+    enable_open_vocab: bool = False
+
+
+@app.post("/pdpo/redact")
+def pdpo_redact(req: PdpoRedactRequest) -> dict[str, Any]:
+    try:
+        raw = base64.b64decode(req.image_base64.split(",")[-1].strip())
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid base64 image: {exc}")
+    return redact_pdpo_image(
+        raw,
+        yoloe_model=runtime.yolo_world if req.enable_open_vocab else None,
+        enable_open_vocab=req.enable_open_vocab,
+    )
 
 
 if __name__ == "__main__":

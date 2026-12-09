@@ -100,6 +100,7 @@ export default function RapidModeling() {
   const overviewQuery = trpc.modeling.overview.useQuery(
     selectedSlopeId ? { slopeId: selectedSlopeId } : undefined
   );
+  const engineStatusQuery = trpc.modeling.engineStatus.useQuery();
 
   const slopes = overviewQuery.data?.slopes ?? [];
   const activeSlope = overviewQuery.data?.activeSlope ?? slopes[0] ?? null;
@@ -235,7 +236,11 @@ export default function RapidModeling() {
     <AppShell
       title="首次快速实景三维建模与发布"
       subtitle="零三维底模首飞自动生成倾斜摄影航线 → 服务器端 SfM 快速实景重建 → OGC 3D Tiles 1.1 在线发布并驱动下游三维自动巡检"
-      badge="Rapid 3D Photogrammetry"
+      badge={
+        engineStatusQuery.data?.webOdm.reachable
+          ? "Dual-Tier: Fast SfM + WebODM GPU"
+          : "Dual-Tier Ready · Fast SfM + WebODM Profile"
+      }
       actions={
         <div className="flex items-center gap-2">
           <select
@@ -269,6 +274,29 @@ export default function RapidModeling() {
       }
     >
       <div className="space-y-5">
+        {/* Dual-Tier Photogrammetry Engine Status Banner */}
+        <div className="rounded-lg border border-[#D8E4F2] bg-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2">
+            <Cpu className="w-4 h-4 text-[#0382F9]" />
+            <span className="font-semibold text-[#081224]">双档实景三维重建引擎状态：</span>
+            <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono text-[11px]">
+              Tier-1 内置 Fast SfM (3–5s) · {engineStatusQuery.data?.fastSfm.online ? "ONLINE" : "READY"}
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded border font-mono text-[11px] ${
+                engineStatusQuery.data?.webOdm.reachable
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : "bg-[#E8F4FF] text-[#0284C7] border-[#0382F9]/30"
+              }`}
+            >
+              Tier-2 WebODM / NodeODM 高精度 ·{" "}
+              {engineStatusQuery.data?.webOdm.reachable ? "GPU ONLINE" : "STANDBY (Docker Profile)"}
+            </span>
+          </div>
+          <span className="text-[11px] text-[#526275]">
+            {engineStatusQuery.data?.webOdm.note || "已就绪，支持 RTK POS 高精度建图扩展"}
+          </span>
+        </div>
         {/* Top 3-Step Pipeline Status Bar */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {[

@@ -194,3 +194,64 @@ export async function storageGetSignedUrl(
   if (!url) throw new Error("Storage did not return a download URL");
   return url;
 }
+
+export async function storageCreatePresignedPutUrl(
+  relKey: string,
+  contentType = "image/jpeg",
+  expiresSeconds = 600
+): Promise<{
+  key: string;
+  uploadUrl: string | null;
+  publicUrl: string;
+  mode: StorageBackendMode;
+  expiresSeconds: number;
+}> {
+  const key = appendHashSuffix(ensureSpacePrefix(relKey, "public/"));
+  const clamped = Math.min(3600, Math.max(60, Math.floor(expiresSeconds)));
+  const mode = getStorageBackendMode();
+
+  if (mode === "aws_s3") {
+    const { client, bucket, prefix } = getAwsS3Client();
+    const cmd = new PutObjectCommand({
+      Bucket: bucket,
+      Key: `${prefix}${key}`,
+      ContentType: contentType,
+    });
+    const uploadUrl = await getSignedUrl(client, cmd, { expiresIn: clamped });
+    return {
+      key,
+      uploadUrl,
+      publicUrl: `/manus-storage/${key}`,
+      mode,
+      expiresSeconds: clamped,
+    };
+  }
+
+  if (mode === "manus_forge") {
+    const { forgeUrl, forgeKey } = getForgeConfig();
+    const presignUrl = new URL("v1/storage/presign/put", forgeUrl + "/");
+    presignUrl.searchParams.set("path", key);
+    const presignResp = await fetch(presignUrl, {
+      headers: { Authorization: `Bearer ${forgeKey}` },
+    });
+    if (presignResp.ok) {
+      const { url } = (await presignResp.json()) as { url: string };
+      return {
+        key,
+        uploadUrl: url || null,
+        publicUrl: `/manus-storage/${key}`,
+        mode,
+        expiresSeconds: clamped,
+      };
+    }
+  }
+
+  // Local disk fallback: client uses standard backend upload mutation
+  return {
+    key,
+    uploadUrl: null,
+    publicUrl: `/manus-storage/${key}`,
+    mode,
+    expiresSeconds: clamped,
+  };
+}

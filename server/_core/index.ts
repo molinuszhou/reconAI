@@ -28,14 +28,126 @@ import {
 } from "../services/datasetExporter";
 import { getStage1Health, runStage1Detect } from "../services/cvStage1Client";
 import { storageGetSignedUrl } from "../storage";
+import { generateAppendixBPdfBuffer } from "../services/appendixBPdf";
+import { ensureDefaultOrgsAndUsers } from "../services/authRbac";
+import { djiMqttBridge } from "../services/djiMqttBridge";
+import { checkNodeOdmHealth } from "../services/webodmClient";
+import { jobQueueMetrics, registerJobHandler } from "../services/jobQueue";
+import { runTwoStageVisualAnalysis } from "../services/visionAnalyzer";
+
+const serverStartedAt = Date.now();
+let httpRequestsTotal = 0;
 
 async function startServer() {
   const app = express();
   const server = createServer(app);
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  app.use((_req, _res, next) => {
+    httpRequestsTotal += 1;
+    next();
+  });
+
+  // Register persistent async job worker handlers
+  registerJobHandler("ai_batch_analyze", async (payload, reportProgress) => {
+    const imageId = Number(payload.imageId);
+    const image = await db.getImageById(imageId);
+    if (!image) throw new Error(`Image ${imageId} not found`);
+    const slope = await db.getSlopeById(image.slopeId);
+    await reportProgress(35, `Running Stage-1 YOLOE + Stage-2 VLM on ${image.fileName}`);
+    const analysis = await runTwoStageVisualAnalysis({
+      imageUrl: image.imageUrl,
+      storageKey: image.storageKey,
+      fileName: image.fileName,
+      slopeNo: slope?.slopeNo ?? "HK-SLOPE",
+      slopeZone: image.slopeZone,
+      altitudeM: image.altitudeM,
+    });
+    await reportProgress(85, `Persisting ${analysis.findings.length} findings`);
+    await db.updateInspectionImage(image.id, {
+      qualityFlag: analysis.qualityFlag,
+      blurScore: analysis.blurScore,
+      exposureStatus: analysis.exposureStatus,
+      analysisStatus: "completed",
+    });
+    return {
+      imageId: image.id,
+      fileName: image.fileName,
+      findingsCount: analysis.findings.length,
+      modelVersion: analysis.modelVersion,
+    };
+  });
+
+  // Initialize multi-tenant orgs/users & optional DJI EMQX MQTT bridge
+  void ensureDefaultOrgsAndUsers().catch(err => console.warn("[AuthSeed]", err));
+  djiMqttBridge.init();
 
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
+
+  // Production Kubernetes / AWS ALB Readiness Probe
+  app.get("/api/health/ready", async (_req, res) => {
+    try {
+      const [slopesList, cvHealth, nodeOdm] = await Promise.all([
+        db.listSlopes(),
+        getStage1Health(),
+        checkNodeOdmHealth(),
+      ]);
+      const mqttState = djiMqttBridge.getStatus();
+      res.json({
+        status: "ready",
+        uptimeSeconds: Math.round((Date.now() - serverStartedAt) / 1000),
+        checks: {
+          mysql: { ok: true, slopeCount: slopesList.length },
+          cvDetector: { ok: cvHealth.online, engine: cvHealth.engine },
+          webOdm: { configured: nodeOdm.configured, reachable: nodeOdm.reachable },
+          djiMqtt: { status: mqttState.status, activeAircraft: mqttState.activeAircraftCount },
+        },
+      });
+    } catch (err) {
+      res.status(503).json({
+        status: "degraded",
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  // Prometheus Text Exposition Metrics Endpoint (/api/metrics)
+  app.get("/api/metrics", (_req, res) => {
+    const mem = process.memoryUsage();
+    const mqttState = djiMqttBridge.getStatus();
+    const uptimeSec = Math.round((Date.now() - serverStartedAt) / 1000);
+    const lines = [
+      "# HELP reconai_http_requests_total Total HTTP requests handled by Recon AI API",
+      "# TYPE reconai_http_requests_total counter",
+      `reconai_http_requests_total ${httpRequestsTotal}`,
+      "# HELP reconai_uptime_seconds Server process uptime in seconds",
+      "# TYPE reconai_uptime_seconds gauge",
+      `reconai_uptime_seconds ${uptimeSec}`,
+      "# HELP reconai_nodejs_heap_used_bytes Node.js V8 heap used in bytes",
+      "# TYPE reconai_nodejs_heap_used_bytes gauge",
+      `reconai_nodejs_heap_used_bytes ${mem.heapUsed}`,
+      "# HELP reconai_async_jobs_enqueued_total Total background jobs enqueued",
+      "# TYPE reconai_async_jobs_enqueued_total counter",
+      `reconai_async_jobs_enqueued_total ${jobQueueMetrics.enqueuedTotal}`,
+      "# HELP reconai_async_jobs_completed_total Total background jobs completed",
+      "# TYPE reconai_async_jobs_completed_total counter",
+      `reconai_async_jobs_completed_total ${jobQueueMetrics.completedTotal}`,
+      "# HELP reconai_async_jobs_failed_total Total background jobs failed",
+      "# TYPE reconai_async_jobs_failed_total counter",
+      `reconai_async_jobs_failed_total ${jobQueueMetrics.failedTotal}`,
+      "# HELP reconai_async_jobs_active Currently active background job workers",
+      "# TYPE reconai_async_jobs_active gauge",
+      `reconai_async_jobs_active ${jobQueueMetrics.activeWorkers}`,
+      "# HELP reconai_dji_mqtt_connected Whether DJI Cloud API v2 EMQX MQTT broker is connected (1/0)",
+      "# TYPE reconai_dji_mqtt_connected gauge",
+      `reconai_dji_mqtt_connected ${mqttState.status === "connected" ? 1 : 0}`,
+      "# HELP reconai_dji_mqtt_aircraft_active Active aircraft telemetry streams over MQTT",
+      "# TYPE reconai_dji_mqtt_aircraft_active gauge",
+      `reconai_dji_mqtt_aircraft_active ${mqttState.activeAircraftCount}`,
+    ];
+    res.setHeader("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
+    res.send(lines.join("\n") + "\n");
+  });
   app.get("/api/platform/config.js", (_req, res) => {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
   });
@@ -392,6 +504,70 @@ async function startServer() {
   });
 
   // Direct download: Geoguide 5 Appendix B Draft CSV
+  // Direct download: Server-Side Compiled Geoguide 5 Appendix B Official PDF (Typst + SHA-256 Sign-off)
+  app.get("/api/reports/:inspectionId/pdf", async (req, res) => {
+    try {
+      const inspectionId = Number(req.params.inspectionId);
+      if (!Number.isInteger(inspectionId) || inspectionId <= 0) {
+        res.status(400).json({ error: "Invalid inspection ID" });
+        return;
+      }
+      const inspection = await db.getInspectionById(inspectionId);
+      if (!inspection) {
+        res.status(404).json({ error: "Inspection not found" });
+        return;
+      }
+      const [slope, images, inspFindings] = await Promise.all([
+        db.getSlopeById(inspection.slopeId),
+        db.listImagesByInspection(inspectionId),
+        db.listFindings({ inspectionId }),
+      ]);
+      if (!slope) {
+        res.status(404).json({ error: "Slope not found" });
+        return;
+      }
+      const preparedBy = String(req.query.preparedBy || "林国栋 (RGE)");
+      const reviewerRole = String(req.query.reviewerRole || "注册岩土工程师 (RGE)");
+      const { pdfBuffer, signoffHash, reportCode } = await generateAppendixBPdfBuffer({
+        slope,
+        inspection,
+        images,
+        findings: inspFindings,
+        preparedBy,
+        reviewerRole,
+      });
+
+      await db.createReportExport({
+        inspectionId: inspection.id,
+        slopeId: inspection.slopeId,
+        reportCode,
+        format: "appendix_b_pdf",
+        preparedBy,
+        reviewerRole,
+        signoffHash,
+        confirmedFindingsCount: inspFindings.filter(
+          f => f.reviewStatus === "confirmed" || f.reviewStatus === "modified"
+        ).length,
+        notObservableCount: inspFindings.filter(
+          f => f.reviewedCategory === "not_observable" || f.aiCategory === "not_observable"
+        ).length,
+        escalatedCount: inspFindings.filter(f => f.escalationRequired).length,
+        disclaimerAccepted: true,
+      });
+
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("X-ReconAI-Signoff-SHA256", signoffHash);
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="Geoguide5_AppendixB_${inspection.batchCode}.pdf"`
+      );
+      res.send(pdfBuffer);
+    } catch (err) {
+      console.error("[PDF Export] Failed:", err);
+      res.status(500).json({ error: "Failed to compile Geoguide 5 Appendix B PDF" });
+    }
+  });
+
   app.get("/api/reports/:inspectionId/csv", async (req, res) => {
     try {
       const inspectionId = Number(req.params.inspectionId);

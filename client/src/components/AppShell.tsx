@@ -1,5 +1,8 @@
 import React, { useState } from "react";
 import { Link, useLocation } from "wouter";
+import { trpc } from "@/lib/trpc";
+import { LOCALE_LABELS, useI18n, type LocaleCode } from "@/lib/i18n";
+import { toast } from "sonner";
 import {
   LayoutDashboard,
   Mountain,
@@ -15,23 +18,27 @@ import {
   ExternalLink,
   Menu,
   X,
+  Globe,
+  ShieldCheck,
+  Activity,
+  RefreshCw,
+  LogIn,
+  LogOut,
 } from "lucide-react";
 
-const LOGO_URL =
-  "/brand/reconai-icon.png";
 const LOGO_HORIZONTAL_DARK = "/brand/reconai-horizontal-dark.png";
 
 const NAV_ITEMS = [
-  { path: "/", label: "总览与试点看板", sub: "Portfolio", icon: LayoutDashboard },
-  { path: "/slopes", label: "香港斜坡台账", sub: "CEDD Register", icon: Mountain },
-  { path: "/modeling", label: "首次快速建模", sub: "Rapid 3D · Tiles", icon: Box },
-  { path: "/flight-control", label: "三维自动航线飞控", sub: "Cesium 3D · Pilot", icon: Radar },
-  { path: "/missions", label: "大疆航线与 WPML", sub: "DJI Flight", icon: Plane },
-  { path: "/inspections", label: "巡检与 AI 分析", sub: "2-Stage Vision", icon: ScanEye },
-  { path: "/review", label: "人工复核工作台", sub: "RGE Review", icon: ClipboardCheck },
-  { path: "/reports", label: "附录 B 草案报告", sub: "Geoguide 5", icon: FileSpreadsheet },
-  { path: "/datasets", label: "开源数据集中心", sub: "Open Datasets", icon: Database },
-  { path: "/compare", label: "多次巡检对比", sub: "Longitudinal", icon: GitCompareArrows },
+  { path: "/", key: "nav.dashboard", sub: "Portfolio", icon: LayoutDashboard },
+  { path: "/slopes", key: "nav.slopes", sub: "CEDD Register", icon: Mountain },
+  { path: "/modeling", key: "nav.modeling", sub: "Rapid 3D · Tiles", icon: Box },
+  { path: "/flight-control", key: "nav.flightControl", sub: "Cesium 3D · Pilot", icon: Radar },
+  { path: "/missions", key: "nav.missions", sub: "DJI Flight", icon: Plane },
+  { path: "/inspections", key: "nav.inspections", sub: "2-Stage Vision", icon: ScanEye },
+  { path: "/review", key: "nav.review", sub: "RGE Review", icon: ClipboardCheck },
+  { path: "/reports", key: "nav.reports", sub: "Geoguide 5", icon: FileSpreadsheet },
+  { path: "/datasets", key: "nav.datasets", sub: "Open Datasets", icon: Database },
+  { path: "/compare", key: "nav.compare", sub: "Longitudinal", icon: GitCompareArrows },
 ];
 
 interface AppShellProps {
@@ -45,15 +52,68 @@ interface AppShellProps {
 export function AppShell({ title, subtitle, badge, actions, children }: AppShellProps) {
   const [location] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [showJobsDrawer, setShowJobsDrawer] = useState(false);
+  const [email, setEmail] = useState("rge@reconai.hk");
+  const [password, setPassword] = useState("ReconAI@2026");
+
+  const { locale, setLocale, t } = useI18n();
+  const utils = trpc.useUtils();
+  const sessionQuery = trpc.auth.session.useQuery(undefined, { staleTime: 30_000 });
+  const jobsQuery = trpc.jobs.list.useQuery(
+    { limit: 15 },
+    { refetchInterval: showJobsDrawer ? 3000 : 15000 }
+  );
+
+  const switchRoleMut = trpc.auth.switchRole.useMutation({
+    onSuccess: res => {
+      toast.success(`已切换工程角色：${res.user.name} (${res.user.engineeringRole.toUpperCase()})`);
+      utils.auth.session.invalidate();
+      utils.auth.me.invalidate();
+      setShowAuthModal(false);
+    },
+    onError: err => toast.error(err.message),
+  });
+
+  const loginMut = trpc.auth.loginLocal.useMutation({
+    onSuccess: res => {
+      toast.success(`登录成功：${res.user.name} (${res.user.engineeringRole.toUpperCase()})`);
+      utils.auth.session.invalidate();
+      utils.auth.me.invalidate();
+      setShowAuthModal(false);
+    },
+    onError: err => toast.error(err.message),
+  });
+
+  const logoutMut = trpc.auth.logout.useMutation({
+    onSuccess: () => {
+      toast.info("已退出当前账号会话");
+      utils.auth.session.invalidate();
+      utils.auth.me.invalidate();
+    },
+  });
+
+  const retryJobMut = trpc.jobs.retry.useMutation({
+    onSuccess: () => {
+      toast.success("任务已重新加入后台队列");
+      utils.jobs.list.invalidate();
+    },
+  });
 
   const isActive = (path: string) => {
     if (path === "/") return location === "/";
     return location === path || location.startsWith(`${path}/`);
   };
 
+  const session = sessionQuery.data;
+  const activeRole = session?.activeRole ?? "rge";
+  const runningJobsCount = (jobsQuery.data ?? []).filter(
+    j => j.status === "queued" || j.status === "running"
+  ).length;
+
   return (
     <div className="min-h-screen flex bg-[#F4F8FC] text-[#081224]">
-      {/* Desktop Left Navigation Rail — Harbour Slate */}
+      {/* Desktop Left Navigation Rail — Midnight Navy */}
       <aside className="no-print hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-[#081224] text-slate-200 border-r border-[#1A3154] z-30">
         <div className="px-4 py-3.5 border-b border-[#1A3154] flex items-center justify-between gap-2">
           <img
@@ -62,7 +122,7 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
             className="h-11 w-auto max-w-[188px] object-contain"
           />
           <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#0382F9]/20 text-[#38BDF8] border border-[#0382F9]/40 shrink-0">
-            v1.5
+            v2.0
           </span>
         </div>
 
@@ -89,7 +149,7 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
                   }`}
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate leading-tight">{item.label}</div>
+                  <div className="truncate leading-tight">{t(item.key)}</div>
                   <div className="font-mono text-[10px] text-slate-400 truncate">{item.sub}</div>
                 </div>
               </Link>
@@ -101,22 +161,21 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
         <div className="p-3.5 m-3 rounded-md bg-[#0D1C34] border border-[#1D3860] space-y-1.5">
           <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#38BDF8]">
             <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
-            <span>Geoguide 5 合规边界</span>
+            <span>{t("compliance.title")}</span>
           </div>
           <p className="text-[11px] leading-relaxed text-slate-300/90">
-            仅限 5 类外部可见排水缺陷筛查与草案记录；不可观测项标注{" "}
-            <span className="font-mono text-white">Not Observable</span>，不替代 RGE 工程师维护巡检。
+            {t("compliance.body")}
           </p>
           <Link
             href="/field-pilot"
             className="mt-1 w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded bg-[#0382F9]/20 hover:bg-[#0382F9]/30 text-[#38BDF8] border border-[#0382F9]/40 text-[11px] font-medium transition-colors"
           >
             <ExternalLink className="w-3 h-3" />
-            <span>独立全屏飞控端 (Field Pilot)</span>
+            <span>{t("nav.fieldPilot")}</span>
           </Link>
           <div className="pt-1 border-t border-[#1D3860] flex items-center justify-between text-[10px] font-mono text-slate-400">
             <span>DJI Enterprise WPML</span>
-            <span className="text-emerald-400">● 形态一就绪</span>
+            <span className="text-emerald-400">{t("status.ready")}</span>
           </div>
         </div>
       </aside>
@@ -124,19 +183,10 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
       {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="no-print fixed inset-0 z-50 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-black/50"
-            onClick={() => setMobileOpen(false)}
-          />
+          <div className="fixed inset-0 bg-black/50" onClick={() => setMobileOpen(false)} />
           <div className="relative w-72 max-w-[85vw] bg-[#081224] text-slate-200 flex flex-col h-full z-10">
             <div className="px-4 py-4 border-b border-[#1A3154] flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <img
-                  src={LOGO_HORIZONTAL_DARK}
-                  alt="Recon AI"
-                  className="h-9 w-auto object-contain"
-                />
-              </div>
+              <img src={LOGO_HORIZONTAL_DARK} alt="Recon AI" className="h-9 w-auto object-contain" />
               <button
                 onClick={() => setMobileOpen(false)}
                 className="p-1.5 text-slate-400 hover:text-white"
@@ -158,7 +208,7 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
                     }`}
                   >
                     <Icon className="w-4 h-4" />
-                    <span>{item.label}</span>
+                    <span>{t(item.key)}</span>
                   </Link>
                 );
               })}
@@ -171,7 +221,7 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
       <div className="flex-1 flex flex-col lg:pl-64 min-w-0">
         {/* Top Engineering Status Strip */}
         <header className="no-print sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-[#D8E4F2]">
-          <div className="px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 onClick={() => setMobileOpen(true)}
@@ -199,7 +249,61 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
               </div>
             </div>
 
-            {actions && <div className="flex items-center gap-2 flex-wrap">{actions}</div>}
+            <div className="flex items-center gap-2 flex-wrap">
+              {actions}
+
+              {/* Trilingual Switcher (繁 / EN / 简) */}
+              <div className="inline-flex items-center rounded-md border border-[#D8E4F2] bg-[#F4F8FC] p-0.5 text-[11px]">
+                <Globe className="w-3.5 h-3.5 text-[#0284C7] mx-1.5" />
+                {(["zh-HK", "en", "zh-CN"] as LocaleCode[]).map(loc => (
+                  <button
+                    key={loc}
+                    type="button"
+                    onClick={() => setLocale(loc)}
+                    className={`px-1.5 py-0.5 rounded font-medium transition-colors ${
+                      locale === loc
+                        ? "bg-[#081224] text-white"
+                        : "text-[#526275] hover:text-[#081224]"
+                    }`}
+                  >
+                    {LOCALE_LABELS[loc].short}
+                  </button>
+                ))}
+              </div>
+
+              {/* Async Job Queue Monitor Trigger */}
+              <button
+                type="button"
+                onClick={() => setShowJobsDrawer(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#D8E4F2] bg-white hover:bg-[#F4F8FC] text-[#081224] text-[11px] font-medium"
+                title={t("jobs.title")}
+              >
+                <Activity
+                  className={`w-3.5 h-3.5 ${
+                    runningJobsCount > 0 ? "text-[#0382F9] animate-pulse" : "text-[#526275]"
+                  }`}
+                />
+                <span className="hidden sm:inline">{t("jobs.title")}</span>
+                {runningJobsCount > 0 && (
+                  <span className="font-mono px-1.5 py-0.2 rounded-full bg-[#0382F9] text-white text-[10px]">
+                    {runningJobsCount}
+                  </span>
+                )}
+              </button>
+
+              {/* RBAC Role & Identity Button */}
+              <button
+                type="button"
+                onClick={() => setShowAuthModal(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#0382F9]/30 bg-[#E8F4FF] hover:bg-[#DCEEFF] text-[#081224] text-[11px] font-medium"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-[#0382F9]" />
+                <span className="font-mono uppercase text-[#0284C7]">{activeRole}</span>
+                <span className="hidden md:inline text-[#334155]">
+                  {session?.user?.name?.split(" ")[0] || "Demo"}
+                </span>
+              </button>
+            </div>
           </div>
         </header>
 
@@ -207,6 +311,209 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
           {children}
         </main>
       </div>
+
+      {/* RBAC Identity & 5-Role Governance Modal */}
+      {showAuthModal && (
+        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-xl border border-[#D8E4F2] shadow-2xl max-w-lg w-full overflow-hidden">
+            <div className="px-5 py-3.5 bg-[#081224] text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-[#38BDF8]" />
+                <span className="font-semibold text-sm">
+                  多租户 RBAC 身份鉴权与工程角色治理
+                </span>
+              </div>
+              <button
+                onClick={() => setShowAuthModal(false)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-xs">
+              {/* Current Active Session */}
+              <div className="p-3 rounded-lg bg-[#F4F8FC] border border-[#D8E4F2] flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-[11px] text-[#526275]">当前有效会话身份</div>
+                  <div className="font-semibold text-[#081224] mt-0.5">
+                    {session?.user
+                      ? `${session.user.name} (${session.user.email})`
+                      : "试点演示默认会话 (RGE 权限)"}
+                  </div>
+                  <div className="font-mono text-[10px] text-[#0284C7] mt-0.5">
+                    Role: {activeRole.toUpperCase()} ·{" "}
+                    {session?.user?.rgeLicenseNo || "Org #1 · HK-GEOTECH-PILOT"}
+                  </div>
+                </div>
+                {session?.user && (
+                  <button
+                    type="button"
+                    onClick={() => logoutMut.mutate()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    退出
+                  </button>
+                )}
+              </div>
+
+              {/* Instant 5-Role RBAC Verification Switcher */}
+              <div className="space-y-1.5">
+                <div className="font-semibold text-[#081224]">
+                  一键切换香港工程 RBAC 角色（实时验证接口权限隔离）
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {(session?.availableRoles ?? []).map(r => (
+                    <button
+                      key={r.role}
+                      type="button"
+                      disabled={switchRoleMut.isPending}
+                      onClick={() => switchRoleMut.mutate({ role: r.role })}
+                      className={`text-left p-2.5 rounded-md border transition-colors ${
+                        activeRole === r.role
+                          ? "border-[#0382F9] bg-[#E8F4FF]"
+                          : "border-[#D8E4F2] hover:bg-[#F4F8FC]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-[#081224]">{r.labelZh}</span>
+                        <span className="font-mono text-[10px] uppercase text-[#0284C7]">
+                          {r.role}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-[#526275] mt-1">
+                        {r.canSignOffRge
+                          ? "可 RGE 签核 · 复核 · 飞控"
+                          : r.canReviewFindings
+                            ? "可复核 · 飞控上传（不可 RGE 签核）"
+                            : r.canFlyAndUpload
+                              ? "可飞控 · 航拍上传（不可审核缺陷）"
+                              : "只读视图（禁止写操作）"}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Real Password Sign-in Form */}
+              <form
+                onSubmit={e => {
+                  e.preventDefault();
+                  loginMut.mutate({ email, password });
+                }}
+                className="pt-3 border-t border-[#D8E4F2] space-y-2.5"
+              >
+                <div className="font-semibold text-[#081224]">
+                  本地生产账号登录 (Scrypt + HttpOnly JWT Cookie)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={e => setEmail(e.target.value)}
+                    placeholder="rge@reconai.hk"
+                    className="px-2.5 py-1.5 rounded border border-[#CBD5E1]"
+                  />
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={e => setPassword(e.target.value)}
+                    placeholder="密码"
+                    className="px-2.5 py-1.5 rounded border border-[#CBD5E1]"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] text-[#526275]">
+                    预置测试账号：rge / admin / inspector / pilot / viewer @reconai.hk
+                  </span>
+                  <button
+                    type="submit"
+                    disabled={loginMut.isPending}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#0382F9] hover:bg-[#026BD6] text-white font-medium"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    密码登录
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Persistent Async Background Job Queue Drawer */}
+      {showJobsDrawer && (
+        <div className="no-print fixed inset-0 z-50 flex justify-end bg-black/40">
+          <div className="w-full max-w-md bg-white h-full shadow-2xl border-l border-[#D8E4F2] flex flex-col">
+            <div className="px-5 py-3.5 bg-[#081224] text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Activity className="w-4 h-4 text-[#38BDF8]" />
+                <span className="font-semibold text-sm">{t("jobs.title")} (MySQL Worker)</span>
+              </div>
+              <button
+                onClick={() => setShowJobsDrawer(false)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4 space-y-2.5 text-xs">
+              {(jobsQuery.data ?? []).length === 0 ? (
+                <div className="p-8 text-center text-[#526275] border border-dashed border-[#CBD5E1] rounded-lg">
+                  {t("jobs.empty")}
+                </div>
+              ) : (
+                (jobsQuery.data ?? []).map(job => (
+                  <div
+                    key={job.jobKey}
+                    className="p-3 rounded-lg border border-[#D8E4F2] bg-[#FAFBFD] space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] font-semibold text-[#081224]">
+                        {job.jobKey}
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded font-mono text-[10px] ${
+                          job.status === "completed"
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            : job.status === "failed"
+                              ? "bg-rose-50 text-rose-700 border border-rose-200"
+                              : "bg-sky-50 text-sky-700 border border-sky-200"
+                        }`}
+                      >
+                        {job.status} ({job.progressPct}%)
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-[#334155]">{job.stageLabel}</div>
+                    <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                      <div
+                        className="h-full bg-[#0382F9] transition-all"
+                        style={{ width: `${job.progressPct}%` }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] text-[#64748B]">
+                      <span>
+                        {job.jobType} · {job.actorName}
+                      </span>
+                      {job.status === "failed" && (
+                        <button
+                          type="button"
+                          onClick={() => retryJobMut.mutate({ jobKey: job.jobKey })}
+                          className="inline-flex items-center gap-1 text-[#0382F9] hover:underline"
+                        >
+                          <RefreshCw className="w-3 h-3" />
+                          重试
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

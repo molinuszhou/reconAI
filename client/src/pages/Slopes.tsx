@@ -19,6 +19,7 @@ import {
   Plane,
   GitCompareArrows,
   FileText,
+  Upload,
 } from "lucide-react";
 
 export default function Slopes() {
@@ -29,6 +30,22 @@ export default function Slopes() {
   const [catFilter, setCatFilter] = useState<string>("all");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importFormat, setImportFormat] = useState<"csv" | "geojson">("csv");
+  const [importText, setImportText] = useState(
+    `slope_no,name,district,location,ownership,responsible_party,consequence,height_m,angle_deg,area_sqm,latitude,longitude\n11SW-A/C408,干德道西侧护坡与阶梯排水渠,中西区 (Central & Western),干德道 36 号后方削土坡,private,干德道业主立案法团,cat1,24,54,1320,22.2812,114.1476\n11NE-B/C512,飞鹅山道南段截水沟斜坡,黄大仙区 (Wong Tai Sin),飞鹅山道近观景台东侧,government,CEDD / 土力工程处,cat2,19,46,980,22.3452,114.2194`
+  );
+
+  const bulkImportMutation = trpc.slopes.bulkImport.useMutation({
+    onSuccess: res => {
+      toast.success(
+        `CEDD 台账导入完成：解析 ${res.parsedCount} 条，新增 ${res.importedCount} 座（跳过重复 ${res.skippedDuplicates} 座），已自动完成 CAD 禁飞区校验`
+      );
+      utils.slopes.list.invalidate();
+      setShowImportModal(false);
+    },
+    onError: err => toast.error(`批量导入失败：${err.message}`),
+  });
 
   const filtered = useMemo(() => {
     return slopes.filter(s => {
@@ -96,17 +113,91 @@ export default function Slopes() {
       subtitle="对齐 CEDD/GEO 人造斜坡编号体系与 Geoguide 5 表 3.1 / 3.3 巡检周期规则"
       badge={`已管理 ${slopes.length} 处斜坡`}
       actions={
-        <button
-          type="button"
-          onClick={() => setShowCreateModal(true)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-medium bg-[#081224] text-white hover:bg-[#1A2F48]"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          新增香港登记斜坡
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowImportModal(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-medium bg-[#E8F4FF] text-[#0284C7] border border-[#0382F9]/30 hover:bg-[#DCEEFF]"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            批量导入 CEDD (CSV/GeoJSON)
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowCreateModal(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-medium bg-[#081224] text-white hover:bg-[#1A2F48]"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            新增香港登记斜坡
+          </button>
+        </div>
       }
     >
       <div className="space-y-5">
+        {/* CEDD Bulk CSV/GeoJSON Import Modal */}
+        {showImportModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="bg-white rounded-xl border border-[#D8E4F2] shadow-2xl max-w-2xl w-full overflow-hidden">
+              <div className="px-5 py-3.5 bg-[#081224] text-white flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm font-semibold">
+                  <Upload className="w-4 h-4 text-[#38BDF8]" />
+                  香港 CEDD 人造斜坡台账批量导入 (自动执行 CAD 空域分类)
+                </div>
+                <button onClick={() => setShowImportModal(false)}>
+                  <X className="w-4 h-4 text-slate-400 hover:text-white" />
+                </button>
+              </div>
+              <div className="p-5 space-y-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="inline-flex rounded border border-[#D8E4F2] overflow-hidden">
+                    {(["csv", "geojson"] as const).map(fmt => (
+                      <button
+                        key={fmt}
+                        type="button"
+                        onClick={() => setImportFormat(fmt)}
+                        className={`px-3 py-1 font-mono uppercase ${
+                          importFormat === fmt
+                            ? "bg-[#0382F9] text-white"
+                            : "bg-white text-[#526275]"
+                        }`}
+                      >
+                        {fmt}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-[11px] text-[#526275]">
+                    支持单次最多 500 座斜坡，重复编号自动去重
+                  </span>
+                </div>
+                <textarea
+                  rows={8}
+                  value={importText}
+                  onChange={e => setImportText(e.target.value)}
+                  className="w-full font-mono text-[11px] p-3 rounded-md border border-[#CBD5E1] bg-[#FAFBFD]"
+                />
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowImportModal(false)}
+                    className="px-3 py-1.5 rounded border border-[#CBD5E1] text-[#334155]"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    disabled={bulkImportMutation.isPending}
+                    onClick={() =>
+                      bulkImportMutation.mutate({ format: importFormat, content: importText })
+                    }
+                    className="px-4 py-1.5 rounded bg-[#0382F9] hover:bg-[#026BD6] text-white font-medium"
+                  >
+                    {bulkImportMutation.isPending ? "导入校验中..." : "开始批量导入并校验空域"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
         {/* Top Interactive Map & Filter Strip */}
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
           <div className="xl:col-span-7">

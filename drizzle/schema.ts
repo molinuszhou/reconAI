@@ -17,6 +17,18 @@ export const users = mysqlTable("users", {
   email: varchar("email", { length: 320 }),
   loginMethod: varchar("loginMethod", { length: 64 }),
   role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
+  organizationId: int("organizationId").default(1).notNull(),
+  engineeringRole: mysqlEnum("engineeringRole", [
+    "admin",
+    "rge",
+    "inspector",
+    "pilot",
+    "viewer",
+  ])
+    .default("rge")
+    .notNull(),
+  rgeLicenseNo: varchar("rgeLicenseNo", { length: 64 }),
+  passwordHash: varchar("passwordHash", { length: 255 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
@@ -25,8 +37,21 @@ export const users = mysqlTable("users", {
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
+export const organizations = mysqlTable("organizations", {
+  id: int("id").autoincrement().primaryKey(),
+  code: varchar("code", { length: 48 }).notNull().unique(),
+  name: varchar("name", { length: 160 }).notNull(),
+  region: varchar("region", { length: 64 }).default("Hong Kong").notNull(),
+  plan: mysqlEnum("plan", ["pilot", "enterprise", "government"]).default("enterprise").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type Organization = typeof organizations.$inferSelect;
+export type InsertOrganization = typeof organizations.$inferInsert;
+
 export const slopes = mysqlTable("slopes", {
   id: int("id").autoincrement().primaryKey(),
+  organizationId: int("organizationId").default(1).notNull(),
   slopeNo: varchar("slopeNo", { length: 48 }).notNull().unique(),
   name: varchar("name", { length: 200 }).notNull(),
   district: varchar("district", { length: 80 }).notNull(),
@@ -210,6 +235,18 @@ export const inspectionImages = mysqlTable("inspectionImages", {
     .default("pass")
     .notNull(),
   privacyMasked: boolean("privacyMasked").default(true).notNull(),
+  pdpoRedacted: boolean("pdpoRedacted").default(false).notNull(),
+  pdpoRedactedCount: int("pdpoRedactedCount").default(0).notNull(),
+  pdpoRedactedTypesJson: json("pdpoRedactedTypesJson").$type<string[]>(),
+  exifMetaJson: json("exifMetaJson").$type<{
+    cameraModel?: string;
+    rtkFlag?: string;
+    absoluteAltitudeM?: number;
+    relativeAltitudeM?: number;
+    gimbalPitchDeg?: number;
+    gimbalYawDeg?: number;
+    capturedAt?: string;
+  }>(),
   analysisStatus: mysqlEnum("analysisStatus", ["pending", "completed", "failed"])
     .default("pending")
     .notNull(),
@@ -321,9 +358,10 @@ export const reportExports = mysqlTable("reportExports", {
   inspectionId: int("inspectionId").notNull(),
   slopeId: int("slopeId").notNull(),
   reportCode: varchar("reportCode", { length: 64 }).notNull(),
-  format: mysqlEnum("format", ["appendix_b_html", "csv", "json"]).notNull(),
+  format: mysqlEnum("format", ["appendix_b_html", "appendix_b_pdf", "csv", "json"]).notNull(),
   preparedBy: varchar("preparedBy", { length: 80 }).notNull(),
   reviewerRole: varchar("reviewerRole", { length: 80 }).notNull(),
+  signoffHash: varchar("signoffHash", { length: 128 }),
   confirmedFindingsCount: int("confirmedFindingsCount").default(0).notNull(),
   notObservableCount: int("notObservableCount").default(0).notNull(),
   escalatedCount: int("escalatedCount").default(0).notNull(),
@@ -499,3 +537,34 @@ export const modelingJobs = mysqlTable("modelingJobs", {
 
 export type ModelingJob = typeof modelingJobs.$inferSelect;
 export type InsertModelingJob = typeof modelingJobs.$inferInsert;
+
+export const asyncJobs = mysqlTable("asyncJobs", {
+  id: int("id").autoincrement().primaryKey(),
+  jobKey: varchar("jobKey", { length: 64 }).notNull().unique(),
+  jobType: mysqlEnum("jobType", [
+    "pdpo_redact",
+    "ai_batch_analyze",
+    "rapid_3d_reconstruct",
+    "webodm_reconstruct",
+    "pointcloud_segment",
+    "appendix_b_pdf",
+  ]).notNull(),
+  status: mysqlEnum("status", ["queued", "running", "completed", "failed"])
+    .default("queued")
+    .notNull(),
+  progressPct: int("progressPct").default(0).notNull(),
+  stageLabel: varchar("stageLabel", { length: 160 }).default("Queued").notNull(),
+  attempts: int("attempts").default(0).notNull(),
+  maxAttempts: int("maxAttempts").default(3).notNull(),
+  organizationId: int("organizationId").default(1).notNull(),
+  actorName: varchar("actorName", { length: 80 }).default("System").notNull(),
+  payloadJson: json("payloadJson").$type<Record<string, unknown>>(),
+  resultJson: json("resultJson").$type<Record<string, unknown>>(),
+  errorMessage: text("errorMessage"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  completedAt: timestamp("completedAt"),
+});
+
+export type AsyncJob = typeof asyncJobs.$inferSelect;
+export type InsertAsyncJob = typeof asyncJobs.$inferInsert;

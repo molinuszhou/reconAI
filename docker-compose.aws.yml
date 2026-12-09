@@ -68,8 +68,15 @@ services:
       NODE_ENV: production
       PORT: "3000"
       DATABASE_URL: ${DATABASE_URL}
+      JWT_SECRET: ${JWT_SECRET}
       MANUS_JWT_SECRET: ${JWT_SECRET}
+      REQUIRE_AUTH: ${REQUIRE_AUTH:-false}
+      JOB_QUEUE_CONCURRENCY: ${JOB_QUEUE_CONCURRENCY:-2}
       CV_DETECTOR_URL: http://cv-detector:8100
+      NODEODM_URL: ${NODEODM_URL:-}
+      DJI_MQTT_BROKER_URL: ${DJI_MQTT_BROKER_URL:-}
+      DJI_MQTT_USERNAME: ${DJI_MQTT_USERNAME:-}
+      DJI_MQTT_PASSWORD: ${DJI_MQTT_PASSWORD:-}
       INTERNAL_WEB_URL: http://web:3000
       PUBLISHED_MODELS_DIR: /data/published_models
       LOCAL_STORAGE_DIR: /data/storage
@@ -121,6 +128,43 @@ services:
       - caddy_data:/data
       - caddy_config:/config
 
+  # ---------------------------------------------------------------------------
+  # 6. EMQX MQTT Broker (Real DJI Cloud API v2 Aircraft Telemetry & Flight Control)
+  #    Enable with: `--profile mqtt` and set DJI_MQTT_BROKER_URL=mqtt://emqx:1883
+  # ---------------------------------------------------------------------------
+  emqx:
+    image: emqx/emqx:5.8.2
+    profiles: ["mqtt"]
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+      - "8883:8883"
+      - "18083:18083"
+    volumes:
+      - emqx_data:/opt/emqx/data
+
+  # ---------------------------------------------------------------------------
+  # 7. Redis 7 (Optional Distributed Session / Rate Limit / Queue Store)
+  #    Enable with: `--profile cache`
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    profiles: ["cache"]
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+
+  # ---------------------------------------------------------------------------
+  # 8. NodeODM / WebODM Engineering-Grade High-Precision Photogrammetry Node
+  #    Enable with: `--profile high-precision` and set NODEODM_URL=http://nodeodm:3000
+  # ---------------------------------------------------------------------------
+  nodeodm:
+    image: opendronemap/nodeodm:latest
+    profiles: ["high-precision"]
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+
 volumes:
   mysql_data:
   yolo_weights:
@@ -128,3 +172,4 @@ volumes:
   local_storage:
   caddy_data:
   caddy_config:
+  emqx_data:

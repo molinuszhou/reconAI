@@ -1,0 +1,14 @@
+{
+  "task_kind": "new-document",
+  "output": "pdf",
+  "signals": [],
+  "hard_constraints": [
+    "Illustrated corporate product brochure in Traditional Chinese (HK), Simplified Chinese, and English",
+    "Magazine-grade 6-page A4 visual layout with real product screenshots, Hong Kong slope defect photo gallery, KPI cards, and architecture visuals"
+  ],
+  "content_features": {
+    "code_blocks": 0,
+    "defined_terms": 0,
+    "portrait_images": 1
+  }
+}

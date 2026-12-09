@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { AppShell } from "@/components/AppShell";
+import { BeforeAfterSlider } from "@/components/BeforeAfterSlider";
 import {
   DefectCategoryBadge,
   DRAINAGE_ELEMENT_LABELS,
@@ -186,6 +187,34 @@ export default function Compare() {
                 </div>
               </div>
             )}
+
+            {/* Interactive Before/After Curtain Visual Slider */}
+            {(() => {
+              const pair = data.deltas.find(d => d.baselineImageUrl && d.targetImageUrl);
+              const fallbackBefore =
+                pair?.baselineImageUrl || data.deltas.find(d => d.baselineImageUrl)?.baselineImageUrl;
+              const fallbackAfter =
+                pair?.targetImageUrl || data.deltas.find(d => d.targetImageUrl)?.targetImageUrl;
+              if (!fallbackBefore || !fallbackAfter) return null;
+              return (
+                <div className="bg-white border border-[#D8E4F2] rounded-lg p-4 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="font-semibold text-[#081224]">
+                      交互式前后影像卷帘对比 (Before / After Curtain Slider)
+                    </div>
+                    <span className="font-mono text-[11px] text-[#0284C7]">
+                      左右拖动中央滑块，逐像素核查两期排水设施表层变化
+                    </span>
+                  </div>
+                  <BeforeAfterSlider
+                    beforeUrl={fallbackBefore}
+                    afterUrl={fallbackAfter}
+                    beforeLabel={data.baseline?.inspectionDate ?? "Baseline"}
+                    afterLabel={data.target?.inspectionDate ?? "Target"}
+                  />
+                </div>
+              );
+            })()}
 
             {/* Side-by-side Delta Cards */}
             <div className="space-y-3.5">

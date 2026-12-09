@@ -5,7 +5,11 @@ import NotFound from "@/pages/NotFound";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
+import { I18nProvider } from "./lib/i18n";
+import { registerPilotServiceWorker } from "./lib/offlinePilotStore";
 import Dashboard from "./pages/Dashboard";
+
+registerPilotServiceWorker();
 
 const Slopes = lazy(() => import("./pages/Slopes"));
 const Missions = lazy(() => import("./pages/Missions"));
@@ -54,10 +58,12 @@ function App() {
   return (
     <ErrorBoundary>
       <ThemeProvider defaultTheme="light">
-        <TooltipProvider>
-          <Toaster position="top-right" richColors />
-          <Router />
-        </TooltipProvider>
+        <I18nProvider>
+          <TooltipProvider>
+            <Toaster position="top-right" richColors />
+            <Router />
+          </TooltipProvider>
+        </I18nProvider>
       </ThemeProvider>
     </ErrorBoundary>
   );

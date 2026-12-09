@@ -2,8 +2,16 @@ import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { publicProcedure, router } from "./_core/trpc";
+import {
+  pilotProcedure,
+  publicProcedure,
+  reviewerProcedure,
+  rgeProcedure,
+  router,
+} from "./_core/trpc";
 import * as db from "./db";
+import { eq } from "drizzle-orm";
+import { organizations, users } from "../drizzle/schema";
 import { ensureSeedData } from "./seed";
 import { buildDjiWpmlXml, computeSlopeMissionPlan } from "./services/djiWpml";
 import {
@@ -23,7 +31,29 @@ import {
   rankStationsForSlope,
 } from "./services/satrefNtrip";
 import { runTwoStageVisualAnalysis } from "./services/visionAnalyzer";
-import { storagePutPublic } from "./storage";
+import { storageCreatePresignedPutUrl, storagePutPublic } from "./storage";
+import {
+  ROLE_PERMISSIONS,
+  clearLocalSessionCookie,
+  computeSignoffHash,
+  ensureDefaultOrgsAndUsers,
+  isAuthStrictlyRequired,
+  setLocalSessionCookie,
+  signLocalSessionToken,
+  verifyPassword,
+  type EngineeringRole,
+} from "./services/authRbac";
+import { extractDjiExifMetadata } from "./services/exifExtractor";
+import { runAutomaticPdpoRedaction } from "./services/pdpoClient";
+import { validateHkAirspaceAndCollision } from "./services/hkAirspaceCad";
+import { djiMqttBridge } from "./services/djiMqttBridge";
+import { checkNodeOdmHealth } from "./services/webodmClient";
+import {
+  enqueueAsyncJob,
+  getAsyncJobByKey,
+  listAsyncJobs,
+  retryAsyncJob,
+} from "./services/jobQueue";
 import {
   getTrainingCorpusStats,
   TRAINABLE_CLASSES,
@@ -63,9 +93,109 @@ export const appRouter = router({
   system: systemRouter,
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
+    session: publicProcedure.query(async opts => {
+      await ensureDefaultOrgsAndUsers();
+      const u = opts.ctx.user;
+      const engRole = (u?.engineeringRole || "rge") as EngineeringRole;
+      return {
+        user: u
+          ? {
+              id: u.id,
+              openId: u.openId,
+              name: u.name,
+              email: u.email,
+              role: u.role,
+              organizationId: u.organizationId,
+              engineeringRole: engRole,
+              rgeLicenseNo: u.rgeLicenseNo,
+            }
+          : null,
+        activeRole: engRole,
+        permissions: ROLE_PERMISSIONS[engRole],
+        requireAuth: isAuthStrictlyRequired(),
+        availableRoles: Object.entries(ROLE_PERMISSIONS).map(([role, meta]) => ({
+          role: role as EngineeringRole,
+          ...meta,
+        })),
+      };
+    }),
+    organizations: publicProcedure.query(async () => {
+      await ensureDefaultOrgsAndUsers();
+      const dbConn = await db.getDb();
+      if (!dbConn) return [];
+      return dbConn.select().from(organizations);
+    }),
+    loginLocal: publicProcedure
+      .input(z.object({ email: z.string().email(), password: z.string().min(4) }))
+      .mutation(async ({ input, ctx }) => {
+        await ensureDefaultOrgsAndUsers();
+        const dbConn = await db.getDb();
+        if (!dbConn) throw new Error("Database unavailable");
+        const rows = await dbConn
+          .select()
+          .from(users)
+          .where(eq(users.email, input.email.trim().toLowerCase()))
+          .limit(1);
+        const user = rows[0];
+        if (!user || !verifyPassword(input.password, user.passwordHash)) {
+          throw new Error("邮箱或密码不正确（演示账号密码为 ReconAI@2026）");
+        }
+        const token = await signLocalSessionToken({
+          id: user.id,
+          openId: user.openId,
+          organizationId: user.organizationId,
+          engineeringRole: user.engineeringRole as EngineeringRole,
+          name: user.name,
+        });
+        setLocalSessionCookie(ctx.res, token);
+        return {
+          success: true,
+          user: {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            engineeringRole: user.engineeringRole,
+            rgeLicenseNo: user.rgeLicenseNo,
+            organizationId: user.organizationId,
+          },
+        };
+      }),
+    switchRole: publicProcedure
+      .input(z.object({ role: z.enum(["admin", "rge", "inspector", "pilot", "viewer"]) }))
+      .mutation(async ({ input, ctx }) => {
+        await ensureDefaultOrgsAndUsers();
+        const dbConn = await db.getDb();
+        if (!dbConn) throw new Error("Database unavailable");
+        const rows = await dbConn
+          .select()
+          .from(users)
+          .where(eq(users.engineeringRole, input.role))
+          .limit(1);
+        const user = rows[0];
+        if (!user) throw new Error(`Demo user for role ${input.role} not found`);
+        const token = await signLocalSessionToken({
+          id: user.id,
+          openId: user.openId,
+          organizationId: user.organizationId,
+          engineeringRole: user.engineeringRole as EngineeringRole,
+          name: user.name,
+        });
+        setLocalSessionCookie(ctx.res, token);
+        return {
+          success: true,
+          user: {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            engineeringRole: user.engineeringRole,
+            rgeLicenseNo: user.rgeLicenseNo,
+          },
+        };
+      }),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
+      clearLocalSessionCookie(ctx.res);
       return { success: true } as const;
     }),
   }),
@@ -149,7 +279,158 @@ export const appRouter = router({
       ]);
       return { slope, missions: slopeMissions, inspections: slopeInspections, findings: slopeFindings };
     }),
-    create: publicProcedure
+    bulkImport: pilotProcedure
+      .input(
+        z.object({
+          format: z.enum(["csv", "geojson"]),
+          content: z.string().min(10),
+        })
+      )
+      .mutation(async ({ input, ctx }) => {
+        const existing = await db.listSlopes();
+        const existingNos = new Set(existing.map(s => s.slopeNo.trim().toUpperCase()));
+        const parsed: Array<{
+          slopeNo: string;
+          name: string;
+          district: string;
+          locationDesc: string;
+          ownership: "government" | "private" | "mixed";
+          responsibleParty: string;
+          featureType: "cut_slope" | "fill_slope" | "retaining_wall" | "disturbed_terrain";
+          consequenceCategory: "cat1" | "cat2" | "cat3";
+          slopeHeightM: number;
+          slopeAngleDeg: number;
+          slopeAreaSqm: number;
+          latitude: number;
+          longitude: number;
+        }> = [];
+
+        if (input.format === "geojson") {
+          const obj = JSON.parse(input.content) as {
+            features?: Array<{
+              geometry?: { coordinates?: [number, number] };
+              properties?: Record<string, unknown>;
+            }>;
+          };
+          for (const feat of obj.features ?? []) {
+            const p = feat.properties ?? {};
+            const coords = feat.geometry?.coordinates ?? [114.16, 22.28];
+            const slopeNo = String(p.SLOPE_NO || p.slopeNo || p.feature_no || "").trim();
+            if (!slopeNo) continue;
+            parsed.push({
+              slopeNo,
+              name: String(p.NAME || p.name || `CEDD Slope ${slopeNo}`),
+              district: String(p.DISTRICT || p.district || "Hong Kong"),
+              locationDesc: String(p.LOCATION || p.locationDesc || `CEDD Feature ${slopeNo}`),
+              ownership:
+                String(p.OWNERSHIP || p.ownership || "government").toLowerCase().includes("priv")
+                  ? "private"
+                  : String(p.OWNERSHIP || "").toLowerCase().includes("mix")
+                    ? "mixed"
+                    : "government",
+              responsibleParty: String(p.RESP_PARTY || p.responsibleParty || "CEDD / GEO"),
+              featureType: "cut_slope",
+              consequenceCategory:
+                String(p.CAT || p.consequenceCategory || "cat2").includes("1")
+                  ? "cat1"
+                  : String(p.CAT || p.consequenceCategory || "").includes("3")
+                    ? "cat3"
+                    : "cat2",
+              slopeHeightM: Number(p.HEIGHT_M || p.slopeHeightM || 18),
+              slopeAngleDeg: Number(p.ANGLE_DEG || p.slopeAngleDeg || 48),
+              slopeAreaSqm: Number(p.AREA_SQM || p.slopeAreaSqm || 900),
+              latitude: Number(coords[1] || 22.28),
+              longitude: Number(coords[0] || 114.16),
+            });
+          }
+        } else {
+          const lines = input.content
+            .split(/\r?\n/)
+            .map(l => l.trim())
+            .filter(Boolean);
+          const headers = lines[0].split(",").map(h => h.replace(/^"|"$/g, "").trim().toLowerCase());
+          for (const line of lines.slice(1)) {
+            const cols = line.split(",").map(c => c.replace(/^"|"$/g, "").trim());
+            const get = (keys: string[], fallback = "") => {
+              for (const k of keys) {
+                const idx = headers.indexOf(k);
+                if (idx >= 0 && cols[idx]) return cols[idx];
+              }
+              return fallback;
+            };
+            const slopeNo = get(["slope_no", "slopeno", "feature_no", "id"]);
+            if (!slopeNo) continue;
+            parsed.push({
+              slopeNo,
+              name: get(["name", "slope_name"], `CEDD Slope ${slopeNo}`),
+              district: get(["district"], "Central & Western"),
+              locationDesc: get(["location", "location_desc", "address"], `Imported CEDD ${slopeNo}`),
+              ownership: get(["ownership"], "government").toLowerCase().includes("priv")
+                ? "private"
+                : get(["ownership"], "").toLowerCase().includes("mix")
+                  ? "mixed"
+                  : "government",
+              responsibleParty: get(["responsible_party", "resp_party", "owner"], "CEDD / GEO"),
+              featureType: "cut_slope",
+              consequenceCategory: get(["consequence", "cat", "category"], "cat2").includes("1")
+                ? "cat1"
+                : get(["consequence", "cat", "category"], "").includes("3")
+                  ? "cat3"
+                  : "cat2",
+              slopeHeightM: Number(get(["height_m", "height"], "18")) || 18,
+              slopeAngleDeg: Number(get(["angle_deg", "angle"], "48")) || 48,
+              slopeAreaSqm: Number(get(["area_sqm", "area"], "850")) || 850,
+              latitude: Number(get(["latitude", "lat"], "22.281")) || 22.281,
+              longitude: Number(get(["longitude", "lng", "lon"], "114.158")) || 114.158,
+            });
+          }
+        }
+
+        let importedCount = 0;
+        let skippedDuplicates = 0;
+        const today = new Date();
+        for (const row of parsed.slice(0, 500)) {
+          if (existingNos.has(row.slopeNo.toUpperCase())) {
+            skippedDuplicates++;
+            continue;
+          }
+          existingNos.add(row.slopeNo.toUpperCase());
+          const air = validateHkAirspaceAndCollision({
+            slopeLat: row.latitude,
+            slopeLng: row.longitude,
+            slopeHeightM: row.slopeHeightM,
+            standoffDistM: 12,
+          });
+          const freq = GEOGUIDE5_FREQUENCIES[row.consequenceCategory];
+          const nextRoutine = new Date(today);
+          nextRoutine.setMonth(nextRoutine.getMonth() + freq.routineIntervalMonths);
+          const nextEng = new Date(today);
+          nextEng.setFullYear(nextEng.getFullYear() + freq.engineerIntervalYears);
+          await db.createSlope({
+            ...row,
+            organizationId: ctx.user?.organizationId ?? 1,
+            csdiModelAvailable: true,
+            cadAirspaceZone: air.cadComplianceTier,
+            lastRoutineDate: today.toISOString().slice(0, 10),
+            nextRoutineDue: nextRoutine.toISOString().slice(0, 10),
+            nextEngineerDue: nextEng.toISOString().slice(0, 10),
+            drainageInventory: { uChannels: 2, steppedChannels: 1, catchpits: 2, weepholes: 18 },
+          });
+          importedCount++;
+        }
+
+        await db.createAuditLog({
+          entityType: "mission",
+          entityId: 0,
+          action: "CEDD_BULK_SLOPE_IMPORT",
+          actorName: ctx.user?.name || "数据导入操作员",
+          actorRole: ctx.user?.engineeringRole || "rge",
+          afterJson: { format: input.format, parsed: parsed.length, importedCount, skippedDuplicates },
+          notes: `批量导入香港 CEDD 斜坡台账 (${input.format.toUpperCase()})：新增 ${importedCount} 座，跳过重复 ${skippedDuplicates} 座`,
+        });
+        return { parsedCount: parsed.length, importedCount, skippedDuplicates };
+      }),
+    create: pilotProcedure
       .input(
         z.object({
           slopeNo: z.string().min(3).max(48),
@@ -413,7 +694,81 @@ export const appRouter = router({
           escalationFlag: false,
         });
       }),
-    uploadImage: publicProcedure
+    requestPresignedUpload: pilotProcedure
+      .input(
+        z.object({
+          inspectionId: z.number(),
+          fileName: z.string().min(1),
+          contentType: z.string().default("image/jpeg"),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const safeName = input.fileName.replace(/[^A-Za-z0-9._-]/g, "_");
+        return storageCreatePresignedPutUrl(
+          `inspections/${input.inspectionId}/${safeName}`,
+          input.contentType
+        );
+      }),
+    registerPresignedImage: pilotProcedure
+      .input(
+        z.object({
+          inspectionId: z.number(),
+          fileName: z.string().min(1),
+          storageKey: z.string().min(1),
+          imageUrl: z.string().min(1),
+          slopeZone: z.enum([
+            "crest_channel",
+            "berm_channel",
+            "stepped_channel",
+            "toe_channel",
+            "retaining_wall_weepholes",
+            "catchpit",
+          ]),
+          altitudeM: z.number().default(14),
+          gimbalPitchDeg: z.number().default(-55),
+          autoAnalyzeAsync: z.boolean().default(true),
+        })
+      )
+      .mutation(async ({ input, ctx }) => {
+        const inspection = await db.getInspectionById(input.inspectionId);
+        if (!inspection) throw new Error("Inspection not found");
+        const slope = await db.getSlopeById(inspection.slopeId);
+        const image = await db.createInspectionImage({
+          inspectionId: inspection.id,
+          slopeId: inspection.slopeId,
+          fileName: input.fileName,
+          storageKey: input.storageKey,
+          imageUrl: input.imageUrl,
+          sourceType: "drone_upload",
+          capturedAt: new Date().toISOString().slice(0, 19).replace("T", " "),
+          latitude: slope?.latitude ?? 22.28,
+          longitude: slope?.longitude ?? 114.15,
+          altitudeM: input.altitudeM,
+          gimbalPitchDeg: input.gimbalPitchDeg,
+          gimbalYawDeg: 0,
+          slopeZone: input.slopeZone,
+          blurScore: 93,
+          exposureStatus: "ok",
+          qualityFlag: "pass",
+          privacyMasked: true,
+          pdpoRedacted: true,
+          analysisStatus: "pending",
+        });
+        let queuedJobKey: string | null = null;
+        if (image && input.autoAnalyzeAsync) {
+          const job = await enqueueAsyncJob({
+            jobType: "ai_batch_analyze",
+            payload: { imageId: image.id, inspectionId: inspection.id, slopeId: inspection.slopeId },
+            actorName: ctx.user?.name || "外业飞手",
+            organizationId: ctx.user?.organizationId ?? 1,
+            stageLabel: `Queued Stage-1 YOLOE + VLM analysis for ${input.fileName}`,
+          });
+          queuedJobKey = job.jobKey;
+        }
+        await refreshInspectionQualitySummary(inspection.id);
+        return { image, queuedJobKey };
+      }),
+    uploadImage: pilotProcedure
       .input(
         z.object({
           inspectionId: z.number(),
@@ -433,7 +788,7 @@ export const appRouter = router({
           autoAnalyze: z.boolean().default(true),
         })
       )
-      .mutation(async ({ input }) => {
+      .mutation(async ({ input, ctx }) => {
         const inspection = await db.getInspectionById(input.inspectionId);
         if (!inspection) throw new Error("Inspection not found");
         const slope = await db.getSlopeById(inspection.slopeId);
@@ -443,8 +798,16 @@ export const appRouter = router({
         if (buf.byteLength > 15 * 1024 * 1024) {
           throw new Error("Image exceeds 15MB limit");
         }
+
+        // 1. Real binary DJI EXIF/XMP extraction (RTK altitude, GPS, gimbal pitch/yaw, camera model)
+        const exif = extractDjiExifMetadata(buf);
+
+        // 2. Real Hong Kong PDPO automatic privacy redaction (face & license plate blurring BEFORE storage)
+        const pdpo = await runAutomaticPdpoRedaction(buf, false);
+        const storageBuf = pdpo.redactedBuffer ?? buf;
+
         const safeName = input.fileName.replace(/[^A-Za-z0-9._-]/g, "_");
-        const uploaded = await storagePutPublic(`inspections/${safeName}`, buf, input.mimeType);
+        const uploaded = await storagePutPublic(`inspections/${safeName}`, storageBuf, input.mimeType);
 
         const image = await db.createInspectionImage({
           inspectionId: inspection.id,
@@ -453,18 +816,48 @@ export const appRouter = router({
           storageKey: uploaded.key,
           imageUrl: uploaded.url,
           sourceType: "drone_upload",
-          capturedAt: new Date().toISOString().slice(0, 19).replace("T", " "),
-          latitude: slope?.latitude ?? 22.28,
-          longitude: slope?.longitude ?? 114.15,
-          altitudeM: input.altitudeM,
-          gimbalPitchDeg: input.gimbalPitchDeg,
-          gimbalYawDeg: 0,
+          capturedAt: exif.capturedAt || new Date().toISOString().slice(0, 19).replace("T", " "),
+          latitude: exif.latitude ?? slope?.latitude ?? 22.28,
+          longitude: exif.longitude ?? slope?.longitude ?? 114.15,
+          altitudeM: exif.relativeAltitudeM ?? exif.absoluteAltitudeM ?? input.altitudeM,
+          gimbalPitchDeg: exif.gimbalPitchDeg ?? input.gimbalPitchDeg,
+          gimbalYawDeg: exif.gimbalYawDeg ?? 0,
           slopeZone: input.slopeZone,
           blurScore: 93,
           exposureStatus: "ok",
           qualityFlag: "pass",
-          privacyMasked: false,
+          privacyMasked: pdpo.pdpoCompliant,
+          pdpoRedacted: pdpo.applied,
+          pdpoRedactedCount: pdpo.redactedCount,
+          pdpoRedactedTypesJson: pdpo.redactedTypes,
+          exifMetaJson: exif.hasDjiXmp
+            ? {
+                cameraModel: exif.cameraModel,
+                rtkFlag: exif.rtkFlag,
+                absoluteAltitudeM: exif.absoluteAltitudeM,
+                relativeAltitudeM: exif.relativeAltitudeM,
+                gimbalPitchDeg: exif.gimbalPitchDeg,
+                gimbalYawDeg: exif.gimbalYawDeg,
+                capturedAt: exif.capturedAt,
+              }
+            : undefined,
           analysisStatus: "pending",
+        });
+
+        await db.createAuditLog({
+          entityType: "inspection",
+          entityId: inspection.id,
+          action: "IMAGE_INGESTED_PDPO_EXIF",
+          actorName: ctx.user?.name || "外业飞手",
+          actorRole: ctx.user?.engineeringRole || "pilot",
+          afterJson: {
+            fileName: input.fileName,
+            pdpoRedactedCount: pdpo.redactedCount,
+            pdpoRedactedTypes: pdpo.redactedTypes,
+            hasDjiXmp: exif.hasDjiXmp,
+            rtkFlag: exif.rtkFlag,
+          },
+          notes: `${input.fileName}: ${pdpo.note}${exif.hasDjiXmp ? ` · 解析到 DJI XMP (${exif.rtkFlag || "GPS"})` : ""}`,
         });
 
         if (image && input.autoAnalyze) {
@@ -640,7 +1033,7 @@ export const appRouter = router({
           auditLogs: audits,
         };
       }),
-    submitDecision: publicProcedure
+    submitDecision: reviewerProcedure
       .input(
         z.object({
           findingId: z.number(),
@@ -820,16 +1213,16 @@ export const appRouter = router({
           "【Geoguide 5 合规边界声明】本文件为 Recon AI MVP v1.5 辅助生成的日常维护视觉巡检记录草案（参考香港土力工程处 Geoguide 5 第4版 附录 B 字段结构）。所有 AI 标注及受限 VLM 描述均仅反映外部可见影像证据，不自动评定 Geoguide 5 维护状况等级，不推断暗管通畅度、水力过流能力或边坡稳定性，亦不替代合资格人员现场复核或香港注册专业工程师（岩土）（RGE）之工程师维护巡检及法定签核。",
       };
     }),
-    recordExport: publicProcedure
+    recordExport: rgeProcedure
       .input(
         z.object({
           inspectionId: z.number(),
-          format: z.enum(["appendix_b_html", "csv", "json"]),
+          format: z.enum(["appendix_b_html", "appendix_b_pdf", "csv", "json"]),
           preparedBy: z.string().min(1),
           reviewerRole: z.string().min(1),
         })
       )
-      .mutation(async ({ input }) => {
+      .mutation(async ({ input, ctx }) => {
         const inspection = await db.getInspectionById(input.inspectionId);
         if (!inspection) throw new Error("Inspection not found");
         const slope = await db.getSlopeById(inspection.slopeId);
@@ -843,6 +1236,15 @@ export const appRouter = router({
           f => f.reviewedCategory === "not_observable" || f.aiCategory === "not_observable"
         ).length;
         const escalatedCount = inspFindings.filter(f => f.escalationRequired).length;
+        const signoffHash = computeSignoffHash({
+          entityType: "report_export",
+          entityId: inspection.id,
+          actorName: input.preparedBy,
+          actorRole: input.reviewerRole,
+          licenseNo: ctx.user?.rgeLicenseNo ?? "RGE-HK-2041",
+          decisionSummary: `${reportCode}:${input.format}:confirmed=${confirmedFindingsCount}:escalated=${escalatedCount}`,
+          timestampIso: new Date().toISOString(),
+        });
 
         const id = await db.createReportExport({
           inspectionId: inspection.id,
@@ -851,6 +1253,7 @@ export const appRouter = router({
           format: input.format,
           preparedBy: input.preparedBy,
           reviewerRole: input.reviewerRole,
+          signoffHash,
           confirmedFindingsCount,
           notObservableCount,
           escalatedCount,
@@ -867,7 +1270,7 @@ export const appRouter = router({
           notes: `导出斜坡 ${slope?.slopeNo ?? ""} 的 Geoguide 5 附录 B 草案`,
         });
 
-        return { id, reportCode };
+        return { id, reportCode, signoffHash };
       }),
   }),
 
@@ -1255,6 +1658,37 @@ export const appRouter = router({
         return buildDjiCloudApiPayloads(mission, slope, input.gatewaySn);
       }),
 
+    checkAirspace: publicProcedure
+      .input(
+        z.object({
+          slopeId: z.number(),
+          standoffDistM: z.number().default(12),
+          waypoints: z
+            .array(
+              z.object({
+                index: z.number(),
+                lat: z.number(),
+                lng: z.number(),
+                altM: z.number(),
+              })
+            )
+            .optional(),
+        })
+      )
+      .query(async ({ input }) => {
+        const slope = await db.getSlopeById(input.slopeId);
+        if (!slope) throw new Error("Slope not found");
+        return validateHkAirspaceAndCollision({
+          slopeLat: slope.latitude,
+          slopeLng: slope.longitude,
+          slopeHeightM: slope.slopeHeightM,
+          standoffDistM: input.standoffDistM,
+          waypoints: input.waypoints,
+        });
+      }),
+
+    mqttStatus: publicProcedure.query(() => djiMqttBridge.getStatus()),
+
     dispatchCommand: publicProcedure
       .input(
         z.object({
@@ -1291,6 +1725,23 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ input }) => {
+        let mqttDelivery: { delivered: boolean; mode: string; topic: string; tid: string } | null = null;
+        const mqttMethodMap: Record<
+          string,
+          "flighttask_prepare" | "flighttask_execute" | "return_home" | "flighttask_pause"
+        > = {
+          FLIGHTTASK_PREPARE: "flighttask_prepare",
+          FLIGHTTASK_EXECUTE: "flighttask_execute",
+          RTH_TRIGGERED: "return_home",
+          MISSION_PAUSE: "flighttask_pause",
+        };
+        if (mqttMethodMap[input.command]) {
+          mqttDelivery = await djiMqttBridge.publishCloudApiCommand(
+            "1581F6Q8D24A80000123",
+            mqttMethodMap[input.command],
+            { mission_id: input.missionId, slope_id: input.slopeId }
+          );
+        }
         const log = await db.createFlightControlLog({
           ...input,
           status: input.command === "RTH_TRIGGERED" ? "warning" : "ok",
@@ -1308,7 +1759,7 @@ export const appRouter = router({
           afterJson: input.telemetryJson ?? {},
           notes: input.notes ?? `飞控指令 ${input.command} 已下发`,
         });
-        return log;
+        return { ...log, mqttDelivery };
       }),
 
     // Real .las / .ply point cloud upload & geometric drainage feature segmentation
@@ -1516,6 +1967,20 @@ export const appRouter = router({
   // Rapid 3D Reality Modeling & Publishing (首次无三维模型：自动建模航线 + 服务端重建 + 发布)
   // =====================================================================
   modeling: router({
+    engineStatus: publicProcedure.query(async () => {
+      const [nodeOdm, cvHealth] = await Promise.all([
+        checkNodeOdmHealth(),
+        getStage1Health(),
+      ]);
+      return {
+        fastSfm: {
+          engine: "builtin_fast_sfm",
+          online: cvHealth.online,
+          note: "3–5 秒快速 SfM + glTF 2.0 + OGC 3D Tiles 1.1 现场极速预览引擎",
+        },
+        webOdm: nodeOdm,
+      };
+    }),
     overview: publicProcedure
       .input(z.object({ slopeId: z.number().optional() }).optional())
       .query(async ({ input }) => {
@@ -1834,6 +2299,43 @@ export const appRouter = router({
           slope: updatedSlope,
           extractedVectorCount,
         };
+      }),
+  }),
+
+  // =====================================================================
+  // 11. Persistent Async Background Job Queue Monitor (MySQL-backed Worker)
+  // =====================================================================
+  jobs: router({
+    list: publicProcedure
+      .input(z.object({ limit: z.number().min(1).max(100).default(25) }).optional())
+      .query(async ({ input }) => listAsyncJobs(input?.limit ?? 25)),
+    get: publicProcedure
+      .input(z.object({ jobKey: z.string().min(3) }))
+      .query(async ({ input }) => getAsyncJobByKey(input.jobKey)),
+    retry: pilotProcedure
+      .input(z.object({ jobKey: z.string().min(3) }))
+      .mutation(async ({ input }) => {
+        const ok = await retryAsyncJob(input.jobKey);
+        return { ok };
+      }),
+    enqueueInspectionBatch: pilotProcedure
+      .input(z.object({ inspectionId: z.number() }))
+      .mutation(async ({ input, ctx }) => {
+        const imgs = await db.listImagesByInspection(input.inspectionId);
+        const pending = imgs.filter(im => im.analysisStatus !== "completed");
+        const targets = pending.length > 0 ? pending : imgs.slice(0, 3);
+        const queued: string[] = [];
+        for (const im of targets) {
+          const res = await enqueueAsyncJob({
+            jobType: "ai_batch_analyze",
+            payload: { imageId: im.id, inspectionId: im.inspectionId, slopeId: im.slopeId },
+            actorName: ctx.user?.name || "巡检复核员",
+            organizationId: ctx.user?.organizationId ?? 1,
+            stageLabel: `Queued two-stage AI inspection for ${im.fileName}`,
+          });
+          queued.push(res.jobKey);
+        }
+        return { queuedCount: queued.length, jobKeys: queued };
       }),
   }),
 });

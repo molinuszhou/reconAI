@@ -9,6 +9,7 @@ import {
   type SceneSlopeVector,
 } from "./SlopeCesiumScene";
 import { LiveVideoHud } from "./LiveVideoHud";
+import { cacheFieldWorkspaceOffline } from "@/lib/offlinePilotStore";
 import { toast } from "sonner";
 import {
   Activity,
@@ -127,6 +128,16 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
     cadComplianceStatus: string;
   } | null>(null);
   const [savedMissionId, setSavedMissionId] = useState<number | null>(null);
+  const airspaceQuery = trpc.flightControl.checkAirspace.useQuery(
+    {
+      slopeId: selectedSlopeId ?? 1,
+      standoffDistM,
+    },
+    { enabled: Boolean(selectedSlopeId ?? 1) }
+  );
+  const mqttStatusQuery = trpc.flightControl.mqttStatus.useQuery(undefined, {
+    refetchInterval: 10000,
+  });
 
   // Live field flight control simulation state
   const [gatewayType, setGatewayType] = useState<GatewayType>("dji_msdk_v5_app");
@@ -495,6 +506,17 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
     );
   };
 
+  // Automatically cache active slope 3D vectors & missions into IndexedDB for offline /field-pilot ops
+  useEffect(() => {
+    if (slope?.id && workspace) {
+      void cacheFieldWorkspaceOffline(slope.id, {
+        slope,
+        vectors: workspace.vectors,
+        missions: workspace.missions,
+      });
+    }
+  }, [slope?.id, workspace]);
+
   const standaloneUrl =
     typeof window !== "undefined" ? `${window.location.origin}/field-pilot` : "/field-pilot";
 
@@ -574,6 +596,40 @@ export const FlightControlWorkspace: React.FC<FlightControlWorkspaceProps> = ({ 
           >
             无模型？快速建模 →
           </a>
+        </div>
+
+        {/* Live HK CAD SUA Airspace Check + DJI Cloud API v2 MQTT Status Strip */}
+        <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
+          {airspaceQuery.data && (
+            <span
+              className={`px-1.5 py-0.5 rounded border ${
+                airspaceQuery.data.airspaceStatus === "restricted_rfz_overlap"
+                  ? "bg-rose-500/15 text-rose-600 border-rose-500/40"
+                  : airspaceQuery.data.airspaceStatus === "caution_buffer_500m"
+                    ? "bg-amber-500/15 text-amber-600 border-amber-500/40"
+                    : "bg-emerald-500/15 text-emerald-600 border-emerald-500/40"
+              }`}
+              title={`最近禁飞区: ${airspaceQuery.data.nearestRfzName} (${airspaceQuery.data.nearestRfzDistanceM}m)`}
+            >
+              CAD SUA: {airspaceQuery.data.cadComplianceTier.toUpperCase()} · 距最近禁飞区{" "}
+              {airspaceQuery.data.nearestRfzDistanceM}m
+            </span>
+          )}
+          <span
+            className={`px-1.5 py-0.5 rounded border ${
+              mqttStatusQuery.data?.status === "connected"
+                ? "bg-emerald-500/15 text-emerald-600 border-emerald-500/40"
+                : "bg-[#0382F9]/15 text-[#0284C7] border-[#0382F9]/30"
+            }`}
+          >
+            MQTT:{" "}
+            {mqttStatusQuery.data?.status === "connected"
+              ? `LIVE (${mqttStatusQuery.data.activeAircraftCount})`
+              : "STANDBY / SIM"}
+          </span>
+          <span className="px-1.5 py-0.5 rounded border border-slate-300/60 bg-slate-500/10 opacity-85">
+            PWA OFFLINE READY
+          </span>
         </div>
 
         {/* 5 Clean Workflow Tabs */}

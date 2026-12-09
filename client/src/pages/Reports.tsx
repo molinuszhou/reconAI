@@ -45,9 +45,12 @@ export default function Reports() {
 
   const exportMutation = trpc.reports.recordExport.useMutation({
     onSuccess: res => {
-      toast.success(`已记录报告导出档案 ${res.reportCode}`);
+      toast.success(
+        `已记录签核报告 ${res.reportCode}${res.signoffHash ? ` · SHA-256: ${res.signoffHash.slice(0, 12)}...` : ""}`
+      );
       utils.reports.getDraft.invalidate({ inspectionId });
     },
+    onError: err => toast.error(`导出权限或参数校验失败：${err.message}`),
   });
 
   const handlePrintPdf = async () => {
@@ -68,13 +71,22 @@ export default function Reports() {
       actions={
         inspectionId > 0 && (
           <>
+            <a
+              href={`/api/reports/${inspectionId}/pdf?preparedBy=${encodeURIComponent(
+                preparedBy
+              )}&reviewerRole=${encodeURIComponent(reviewerRole)}`}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#0382F9] text-white text-xs font-medium hover:bg-[#026BD6] shadow-xs"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              服务端生成正式 PDF (SHA-256 签核)
+            </a>
             <button
               type="button"
               onClick={handlePrintPdf}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#081224] text-white text-xs font-medium hover:bg-[#1B314C]"
             >
               <Printer className="w-3.5 h-3.5" />
-              打印 / 另存 PDF
+              浏览器打印
             </button>
             <a
               href={`/api/reports/${inspectionId}/csv`}
