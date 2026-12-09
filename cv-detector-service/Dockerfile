@@ -31,7 +31,7 @@ RUN if [ "$TORCH_DEVICE" = "cpu" ]; then \
     && pip install --no-cache-dir ultralytics \
     && pip install --no-cache-dir git+https://github.com/ultralytics/CLIP.git
 
-COPY app.py photogrammetry.py ./
+COPY app.py photogrammetry.py pdpo_redactor.py ./
 RUN mkdir -p /app/weights /data/published_models
 
 EXPOSE 8100

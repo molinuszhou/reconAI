@@ -67,15 +67,13 @@ export async function generateAppendixBPdfBuffer(params: {
   const pdfFile = path.join(tmpDir, "appendix_b.pdf");
 
   // Copy official Recon AI dark logo into temp build folder if present
-  const brandLogoSrc = path.resolve(
-    process.cwd(),
-    "client",
-    "public",
-    "brand",
-    "reconai-horizontal-dark.png"
-  );
+  const logoCandidates = [
+    path.resolve(process.cwd(), "client", "public", "brand", "reconai-horizontal-dark.png"),
+    path.resolve(process.cwd(), "dist", "public", "brand", "reconai-horizontal-dark.png"),
+  ];
+  const brandLogoSrc = logoCandidates.find(p => fs.existsSync(p));
   let hasLogo = false;
-  if (fs.existsSync(brandLogoSrc)) {
+  if (brandLogoSrc) {
     fs.copyFileSync(brandLogoSrc, path.join(tmpDir, "logo.png"));
     hasLogo = true;
   }
