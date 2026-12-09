@@ -1,28 +1,36 @@
 """
-Recon AI — Stage-1 Computer Vision Detection Microservice (FastAPI)
-===================================================================
-Three-tier automatic Stage-1 engine hierarchy:
-1. Custom Fine-Tuned YOLO11 (`yolo11_ultralytics`):
-   When `./weights/recon_drainage_yolo11.pt` (or `YOLO_WEIGHTS_PATH`) exists,
-   runs your custom fine-tuned 5-class HK slope drainage YOLO11 neural weights.
-2. Open-Vocabulary YOLO-World v2 (`yolo_world_v2`, ACTIVE DEFAULT when Ultralytics installed):
-   Uses official Ultralytics `yolov8s-worldv2.pt` with pre-encoded HK slope drainage
-   visual vocabulary prompts mapped directly to Recon AI's 5 observable defect classes.
-   Zero-shot neural detection ready immediately before custom dataset fine-tuning!
-3. Zero-GPU OpenCV Multi-Spectral Fallback (`opencv_multispectral_v1`):
-   Deterministic computer vision fallback when PyTorch/Ultralytics is unavailable.
+Recon AI — Stage-1 Computer Vision Detection Microservice v2.0 (FastAPI)
+========================================================================
+Five-mode hot-swappable Stage-1 vision runtime:
+  1. `hybrid_yolo11_yoloe` (PRODUCTION DEFAULT when both custom ONNX & YOLOE exist):
+     Runs custom fine-tuned YOLO11 ONNX (high-recall structural cracking & trained defects)
+     fused with YOLOE-11s open-vocabulary proposals for minority HK drainage classes.
+  2. `yolo11_onnx_fp32`:
+     Pure ONNX Runtime FP32 custom YOLO11 (zero-PyTorch inference, ultra-low latency).
+  3. `yolo11_onnx_int8`:
+     Pure ONNX Runtime INT8 quantized custom YOLO11 (airborne edge profile).
+  4. `yolo11_ultralytics`:
+     Custom fine-tuned PyTorch YOLO11 checkpoint (`recon_drainage_yolo11.pt`).
+  5. `yoloe_11s_open_vocab`:
+     Zero-shot open-vocabulary Ultralytics YOLOE-11s fallback.
 
 Endpoints:
-- GET  /health
-- POST /detect        (Full Stage-1 neural detection for Recon AI two-stage pipeline)
-- POST /detect/frame  (Low-latency live video frame detector for WebRTC/HLS/FPV HUD)
-- POST /reload-weights
+  - GET  /health
+  - GET  /models/registry
+  - POST /models/switch
+  - GET  /models/benchmark
+  - POST /detect
+  - POST /detect/frame
+  - POST /reload-weights
+  - POST /photogrammetry/reconstruct
+  - POST /pdpo/redact
 """
 
 from __future__ import annotations
 
 import base64
 import io
+import json
 import os
 import threading
 import time
@@ -36,30 +44,15 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image
 from pydantic import BaseModel, Field
+
+from onnx_detector import CLASSES, ELEMENT_BY_CLASS, OnnxYolo11Detector
+from pdpo_redactor import redact_pdpo_image
 from photogrammetry import (
     ReconstructRequest,
     ReconstructResponse,
     run_rapid_3d_reconstruction,
 )
-from pdpo_redactor import redact_pdpo_image
 
-CLASSES = [
-    "siltation",
-    "vegetation_intrusion",
-    "debris_accumulation",
-    "channel_cracking",
-    "weephole_blockage",
-]
-
-ELEMENT_BY_CLASS = {
-    "siltation": "u_channel",
-    "vegetation_intrusion": "u_channel",
-    "debris_accumulation": "catchpit",
-    "channel_cracking": "u_channel",
-    "weephole_blockage": "weephole",
-}
-
-# Crisp visual noun-phrase prompts for Ultralytics YOLO-World v2 -> mapped to Recon AI 5 classes
 YOLO_WORLD_PROMPT_MAP: list[tuple[str, str]] = [
     ("muddy silt sediment", "siltation"),
     ("mud soil inside concrete drain", "siltation"),
@@ -73,24 +66,23 @@ YOLO_WORLD_PROMPT_MAP: list[tuple[str, str]] = [
     ("blocked weephole water stain", "weephole_blockage"),
 ]
 
-WEIGHTS_DIR = Path(__file__).parent / "weights"
+BASE_DIR = Path(__file__).parent
+WEIGHTS_DIR = BASE_DIR / "weights"
+ARTIFACTS_DIR = BASE_DIR / "artifacts"
 WEIGHTS_DIR.mkdir(parents=True, exist_ok=True)
-DEFAULT_CUSTOM_WEIGHTS = Path(
-    os.environ.get("YOLO_WEIGHTS_PATH", str(WEIGHTS_DIR / "recon_drainage_yolo11.pt"))
-)
-YOLO_WORLD_WEIGHTS = Path(
-    os.environ.get("YOLO_WORLD_WEIGHTS_PATH", str(WEIGHTS_DIR / "yolov8s-worldv2.pt"))
-)
-YOLOE11_WEIGHTS = Path(
-    os.environ.get("YOLOE11_WEIGHTS_PATH", str(WEIGHTS_DIR / "yoloe-11s-seg.pt"))
-)
+ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
 
-YOLO_WORLD_PROMPT_MAP_V2 = YOLO_WORLD_PROMPT_MAP
+DEFAULT_CUSTOM_PT = Path(os.environ.get("YOLO_WEIGHTS_PATH", str(WEIGHTS_DIR / "recon_drainage_yolo11.pt")))
+DEFAULT_ONNX_FP32 = Path(os.environ.get("YOLO_ONNX_FP32_PATH", str(WEIGHTS_DIR / "recon_drainage_yolo11_fp32.onnx")))
+DEFAULT_ONNX_INT8 = Path(os.environ.get("YOLO_ONNX_INT8_PATH", str(WEIGHTS_DIR / "recon_drainage_yolo11_int8.onnx")))
+YOLOE11_WEIGHTS = Path(os.environ.get("YOLOE11_WEIGHTS_PATH", str(WEIGHTS_DIR / "yoloe-11s-seg.pt")))
+MODEL_MANIFEST_PATH = WEIGHTS_DIR / "model_manifest.json"
+BENCHMARK_REPORT_PATH = ARTIFACTS_DIR / "benchmark_report.json"
 
 app = FastAPI(
-    title="Recon AI Stage-1 YOLO / CV Detector",
-    version="1.6.0",
-    description="Real-time & batch Stage-1 drainage defect detector (YOLO11 custom / YOLO-World v2 neural / OpenCV fallback)",
+    title="Recon AI Stage-1 Vision & Edge Detector v2.0",
+    version="2.0.0",
+    description="Hot-swappable YOLO11 ONNX FP32/INT8, PyTorch YOLO11, YOLOE-11s & Hybrid Stage-1 Vision Runtime",
 )
 
 app.add_middleware(
@@ -102,11 +94,22 @@ app.add_middleware(
 
 
 class DetectRequest(BaseModel):
-    image_base64: Optional[str] = Field(default=None, description="Base64-encoded JPEG/PNG image")
-    image_url: Optional[str] = Field(default=None, description="HTTP(S) image URL to fetch")
-    conf_threshold: float = Field(default=0.15, ge=0.03, le=0.95)
-    max_detections: int = Field(default=6, ge=1, le=20)
+    image_base64: Optional[str] = Field(default=None)
+    image_url: Optional[str] = Field(default=None)
+    conf_threshold: float = Field(default=0.22, ge=0.03, le=0.95)
+    max_detections: int = Field(default=8, ge=1, le=30)
     slope_zone: Optional[str] = Field(default=None)
+    engine_override: Optional[str] = Field(default=None)
+
+
+class SwitchModelRequest(BaseModel):
+    engine: Literal[
+        "hybrid_yolo11_yoloe",
+        "yolo11_onnx_fp32",
+        "yolo11_onnx_int8",
+        "yolo11_ultralytics",
+        "yoloe_11s_open_vocab",
+    ]
 
 
 class BBoxNorm(BaseModel):
@@ -145,63 +148,125 @@ class DetectResponse(BaseModel):
 class DetectorRuntime:
     def __init__(self) -> None:
         self.engine = "opencv_multispectral_v1"
-        self.model_name = "ReconCV-MultiSpectral-OpenCV-v1.5 (Zero-GPU Fallback)"
+        self.model_name = "ReconCV-MultiSpectral-OpenCV-v1.5 (Fallback)"
+        self.onnx_fp32: Optional[OnnxYolo11Detector] = None
+        self.onnx_int8: Optional[OnnxYolo11Detector] = None
         self.custom_yolo: Any = None
         self.yolo_world: Any = None
         self.infer_lock = threading.Lock()
         self.total_inferences = 0
         self.last_inference_ms = 0.0
         self.active_prompts: list[str] = []
-        self._load_best_model()
+        self._load_all_available()
 
-    def _load_best_model(self) -> None:
+    def _load_all_available(self) -> None:
+        self.onnx_fp32 = None
+        self.onnx_int8 = None
         self.custom_yolo = None
         self.yolo_world = None
         self.active_prompts = []
 
-        # Tier 1: Custom Fine-Tuned YOLO11 weights
-        if DEFAULT_CUSTOM_WEIGHTS.exists():
+        if DEFAULT_ONNX_FP32.exists():
+            try:
+                self.onnx_fp32 = OnnxYolo11Detector(DEFAULT_ONNX_FP32)
+                print(f"[ReconCV] Loaded ONNX FP32: {DEFAULT_ONNX_FP32.name} ({self.onnx_fp32.file_size_mb} MB)")
+            except Exception as exc:
+                print(f"[ReconCV] ONNX FP32 load failed: {exc}")
+
+        if DEFAULT_ONNX_INT8.exists():
+            try:
+                self.onnx_int8 = OnnxYolo11Detector(DEFAULT_ONNX_INT8)
+                print(f"[ReconCV] Loaded ONNX INT8: {DEFAULT_ONNX_INT8.name} ({self.onnx_int8.file_size_mb} MB)")
+            except Exception as exc:
+                print(f"[ReconCV] ONNX INT8 load failed: {exc}")
+
+        if DEFAULT_CUSTOM_PT.exists():
             try:
                 from ultralytics import YOLO  # type: ignore
 
-                self.custom_yolo = YOLO(str(DEFAULT_CUSTOM_WEIGHTS))
-                self.engine = "yolo11_ultralytics"
-                self.model_name = f"YOLO11 Fine-Tuned ({DEFAULT_CUSTOM_WEIGHTS.name})"
-                print(f"[ReconCV] Loaded custom YOLO11 weights: {DEFAULT_CUSTOM_WEIGHTS}")
-                return
+                self.custom_yolo = YOLO(str(DEFAULT_CUSTOM_PT))
+                print(f"[ReconCV] Loaded custom PyTorch YOLO11: {DEFAULT_CUSTOM_PT.name}")
             except Exception as exc:
-                print(f"[ReconCV] Custom YOLO11 load failed ({exc}); trying YOLO-World v2...")
+                print(f"[ReconCV] Custom PyTorch YOLO11 load failed: {exc}")
 
-        # Tier 2: Official Ultralytics YOLO-World v2 Open-Vocabulary Neural Detector
-        try:
-            from ultralytics import YOLOE  # type: ignore
+        if YOLOE11_WEIGHTS.exists():
+            try:
+                from ultralytics import YOLOE  # type: ignore
 
-            model_ref = str(YOLOE11_WEIGHTS) if YOLOE11_WEIGHTS.exists() else "yoloe-11s-seg.pt"
-            model = YOLOE(model_ref)
-            prompts = [p for p, _ in YOLO_WORLD_PROMPT_MAP]
-            # Pre-encode MobileCLIP text embeddings once at startup so inference is pure YOLO11 speed!
-            model.set_classes(prompts, model.get_text_pe(prompts))
-            self.yolo_world = model
-            self.active_prompts = prompts
+                model = YOLOE(str(YOLOE11_WEIGHTS))
+                prompts = [p for p, _ in YOLO_WORLD_PROMPT_MAP]
+                model.set_classes(prompts, model.get_text_pe(prompts))
+                self.yolo_world = model
+                self.active_prompts = prompts
+                print(f"[ReconCV] Loaded YOLOE-11s with {len(prompts)} HK drainage prompts")
+            except Exception as exc:
+                print(f"[ReconCV] YOLOE-11s unavailable: {exc}")
+
+        # Pick strongest available production default
+        if self.onnx_fp32 is not None:
+            self.set_engine("yolo11_onnx_fp32")
+        elif self.custom_yolo is not None:
+            self.set_engine("yolo11_ultralytics")
+        elif self.yolo_world is not None:
+            self.set_engine("yoloe_11s_open_vocab")
+        else:
+            self.engine = "opencv_multispectral_v1"
+            self.model_name = "ReconCV-MultiSpectral-OpenCV-v1.5 (Fallback)"
+
+    def set_engine(self, target: str) -> dict[str, Any]:
+        if target == "yolo11_onnx_fp32":
+            if self.onnx_fp32 is None:
+                raise HTTPException(status_code=400, detail="ONNX FP32 model is not loaded")
+            self.engine = "yolo11_onnx_fp32"
+            self.model_name = f"Recon AI YOLO11n ONNX FP32 ({DEFAULT_ONNX_FP32.name})"
+        elif target == "yolo11_onnx_int8":
+            if self.onnx_int8 is None:
+                raise HTTPException(status_code=400, detail="ONNX INT8 model is not loaded")
+            self.engine = "yolo11_onnx_int8"
+            self.model_name = f"Recon AI YOLO11n ONNX INT8 Edge ({DEFAULT_ONNX_INT8.name})"
+        elif target == "yolo11_ultralytics":
+            if self.custom_yolo is None:
+                raise HTTPException(status_code=400, detail="Custom PyTorch YOLO11 weights not loaded")
+            self.engine = "yolo11_ultralytics"
+            self.model_name = f"Recon AI YOLO11n PyTorch ({DEFAULT_CUSTOM_PT.name})"
+        elif target == "yoloe_11s_open_vocab":
+            if self.yolo_world is None:
+                raise HTTPException(status_code=400, detail="YOLOE-11s weights not loaded")
             self.engine = "yoloe_11s_open_vocab"
-            self.model_name = "Ultralytics YOLOE-11s (YOLO11 Open-Vocab 5-Class Drainage Detector)"
-            print(f"[ReconCV] Loaded YOLOE-11s with {len(prompts)} HK drainage prompts!")
-            return
-        except Exception as exc:
-            print(f"[ReconCV] YOLOE-11s unavailable ({exc}); using OpenCV multi-spectral fallback.")
-
-        # Tier 3: OpenCV Multi-Spectral Fallback
-        self.engine = "opencv_multispectral_v1"
-        self.model_name = "ReconCV-MultiSpectral-OpenCV-v1.5 (Zero-GPU Fallback)"
+            self.model_name = "Ultralytics YOLOE-11s Open-Vocabulary (Zero-Shot)"
+        elif target == "hybrid_yolo11_yoloe":
+            if self.onnx_fp32 is None and self.custom_yolo is None:
+                raise HTTPException(status_code=400, detail="Custom YOLO11 model required for hybrid mode")
+            if self.yolo_world is None:
+                raise HTTPException(status_code=400, detail="YOLOE-11s model required for hybrid mode")
+            self.engine = "hybrid_yolo11_yoloe"
+            self.model_name = "Recon AI Hybrid Ensemble (YOLO11n ONNX + YOLOE-11s)"
+        else:
+            raise HTTPException(status_code=400, detail=f"Unsupported engine: {target}")
+        return {"engine": self.engine, "model_name": self.model_name}
 
     def reload_weights(self) -> dict[str, Any]:
         with self.infer_lock:
-            self._load_best_model()
+            self._load_all_available()
         return {
             "engine": self.engine,
             "model_name": self.model_name,
-            "weights_loaded": self.custom_yolo is not None or self.yolo_world is not None,
+            "available_engines": self.available_engines(),
         }
+
+    def available_engines(self) -> list[str]:
+        out: list[str] = []
+        if self.onnx_fp32 is not None and self.yolo_world is not None:
+            out.append("hybrid_yolo11_yoloe")
+        if self.onnx_fp32 is not None:
+            out.append("yolo11_onnx_fp32")
+        if self.onnx_int8 is not None:
+            out.append("yolo11_onnx_int8")
+        if self.custom_yolo is not None:
+            out.append("yolo11_ultralytics")
+        if self.yolo_world is not None:
+            out.append("yoloe_11s_open_vocab")
+        return out
 
 
 runtime = DetectorRuntime()
@@ -217,10 +282,7 @@ def decode_image(req: DetectRequest) -> np.ndarray:
             raise HTTPException(status_code=400, detail=f"Invalid base64 image: {exc}")
     elif req.image_url:
         try:
-            http_req = urllib.request.Request(
-                req.image_url,
-                headers={"User-Agent": "ReconAI-Stage1-YOLO/1.6"},
-            )
+            http_req = urllib.request.Request(req.image_url, headers={"User-Agent": "ReconAI-Stage1/2.0"})
             with urllib.request.urlopen(http_req, timeout=12) as resp:
                 raw_bytes = resp.read()
         except Exception as exc:
@@ -228,13 +290,9 @@ def decode_image(req: DetectRequest) -> np.ndarray:
     else:
         raise HTTPException(status_code=400, detail="Either image_base64 or image_url is required")
 
-    if not raw_bytes:
-        raise HTTPException(status_code=400, detail="Empty image payload")
-
     try:
         pil_img = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
-        arr = np.array(pil_img)
-        return cv2.cvtColor(arr, cv2.COLOR_RGB2BGR)
+        return cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Cannot decode image: {exc}")
 
@@ -263,7 +321,6 @@ def assess_image_quality(bgr: np.ndarray) -> tuple[str, float, str]:
         quality_flag = "warn_exposure"
     else:
         quality_flag = "pass"
-
     return quality_flag, blur_score, exposure
 
 
@@ -296,26 +353,27 @@ def _nms(items: list[DetectionCandidate], iou_thresh: float = 0.48) -> list[Dete
     return kept
 
 
-def detect_yolo_world(
-    bgr: np.ndarray,
-    conf_threshold: float,
-    max_detections: int,
-    fast_mode: bool = False,
-) -> list[DetectionCandidate]:
-    orig_h, orig_w = bgr.shape[:2]
-    # Zero-shot open-vocabulary confidences are naturally lower than fine-tuned detectors (typical 0.08..0.60)
-    eff_conf = min(conf_threshold, 0.12 if not fast_mode else 0.15)
-    imgsz = 480 if fast_mode else 640
-
+def _detect_onnx(det: OnnxYolo11Detector, tag: str, bgr: np.ndarray, conf: float, max_det: int) -> list[DetectionCandidate]:
     with runtime.infer_lock:
-        results = runtime.yolo_world.predict(
-            bgr,
-            conf=eff_conf,
-            iou=0.50,
-            imgsz=imgsz,
-            verbose=False,
+        raw_dets, ms = det.predict(bgr, conf_threshold=conf, iou_threshold=0.45, max_detections=max_det)
+    return [
+        DetectionCandidate(
+            category=d["category"],
+            confidence=round(float(d["confidence"]), 3),
+            bbox=BBoxNorm(**d["bbox"]),
+            drainage_element=d["drainage_element"],
+            pixel_signal=f"{tag} cls={d['class_id']} conf={d['confidence']:.3f} ({ms:.1f}ms)",
         )
+        for d in raw_dets
+    ]
 
+
+def _detect_yoloe(bgr: np.ndarray, conf: float, max_det: int, fast_mode: bool = False) -> list[DetectionCandidate]:
+    orig_h, orig_w = bgr.shape[:2]
+    eff_conf = min(conf, 0.14 if not fast_mode else 0.16)
+    imgsz = 416 if fast_mode else 512
+    with runtime.infer_lock:
+        results = runtime.yolo_world.predict(bgr, conf=eff_conf, iou=0.50, imgsz=imgsz, verbose=False)
     out: list[DetectionCandidate] = []
     for res in results:
         boxes = getattr(res, "boxes", None)
@@ -323,33 +381,28 @@ def detect_yolo_world(
             continue
         for box in boxes:
             cls_idx = int(box.cls[0].item())
-            conf = round(float(box.conf[0].item()), 3)
+            score = round(float(box.conf[0].item()), 3)
             x1, y1, x2, y2 = [float(v) for v in box.xyxy[0].tolist()]
-            if 0 <= cls_idx < len(YOLO_WORLD_PROMPT_MAP):
-                prompt_text, cat = YOLO_WORLD_PROMPT_MAP[cls_idx]
-            else:
-                prompt_text, cat = "unknown", "debris_accumulation"
+            prompt_text, cat = (
+                YOLO_WORLD_PROMPT_MAP[cls_idx] if 0 <= cls_idx < len(YOLO_WORLD_PROMPT_MAP) else ("unknown", "debris_accumulation")
+            )
             out.append(
                 DetectionCandidate(
                     category=cat,  # type: ignore[arg-type]
-                    confidence=conf,
+                    confidence=score,
                     bbox=_norm_box(int(x1), int(y1), int(x2 - x1), int(y2 - y1), orig_w, orig_h),
                     drainage_element=ELEMENT_BY_CLASS[cat],
-                    pixel_signal=f'yoloe-11s prompt="{prompt_text}" raw_conf={conf:.3f}',
+                    pixel_signal=f'yoloe-11s prompt="{prompt_text}" conf={score:.3f}',
                 )
             )
-    return _nms(out, iou_thresh=0.48)[:max_detections]
+    return _nms(out, iou_thresh=0.48)[:max_det]
 
 
-def detect_custom_yolo(
-    bgr: np.ndarray, conf_threshold: float, max_detections: int, fast_mode: bool = False
-) -> list[DetectionCandidate]:
+def _detect_custom_pt(bgr: np.ndarray, conf: float, max_det: int, fast_mode: bool = False) -> list[DetectionCandidate]:
     orig_h, orig_w = bgr.shape[:2]
-    imgsz = 512 if fast_mode else 1024
+    imgsz = 416 if fast_mode else 512
     with runtime.infer_lock:
-        results = runtime.custom_yolo.predict(
-            bgr, conf=conf_threshold, iou=0.50, imgsz=imgsz, verbose=False
-        )
+        results = runtime.custom_yolo.predict(bgr, conf=conf, iou=0.48, imgsz=imgsz, verbose=False)
     out: list[DetectionCandidate] = []
     for res in results:
         boxes = getattr(res, "boxes", None)
@@ -357,75 +410,19 @@ def detect_custom_yolo(
             continue
         for box in boxes:
             cls_idx = int(box.cls[0].item())
-            conf = round(float(box.conf[0].item()), 3)
+            score = round(float(box.conf[0].item()), 3)
             x1, y1, x2, y2 = [float(v) for v in box.xyxy[0].tolist()]
-            cat = CLASSES[cls_idx] if 0 <= cls_idx < len(CLASSES) else "debris_accumulation"
+            cat = CLASSES[cls_idx] if 0 <= cls_idx < len(CLASSES) else "channel_cracking"
             out.append(
                 DetectionCandidate(
                     category=cat,  # type: ignore[arg-type]
-                    confidence=conf,
+                    confidence=score,
                     bbox=_norm_box(int(x1), int(y1), int(x2 - x1), int(y2 - y1), orig_w, orig_h),
                     drainage_element=ELEMENT_BY_CLASS[cat],
-                    pixel_signal=f"yolo11_custom cls={cls_idx} conf={conf:.3f}",
+                    pixel_signal=f"yolo11_pt cls={cls_idx} conf={score:.3f}",
                 )
             )
-    return _nms(out, iou_thresh=0.48)[:max_detections]
-
-
-def detect_opencv_fallback(
-    bgr: np.ndarray, conf_threshold: float, max_detections: int, fast_mode: bool = False
-) -> list[DetectionCandidate]:
-    orig_h, orig_w = bgr.shape[:2]
-    target_w = 480 if fast_mode else 640
-    scale = min(1.0, target_w / max(orig_w, 1))
-    w = max(64, int(orig_w * scale))
-    h = max(64, int(orig_h * scale))
-    img = cv2.resize(bgr, (w, h), interpolation=cv2.INTER_AREA)
-    total_area = float(w * h)
-    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-    b_ch, g_ch, r_ch = cv2.split(img.astype(np.float32))
-    exg = 2.0 * g_ch - r_ch - b_ch
-    veg_mask = ((exg > 24.0) & (hsv[:, :, 0] >= 28) & (hsv[:, :, 0] <= 95)).astype(np.uint8) * 255
-    contours, _ = cv2.findContours(veg_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    out: list[DetectionCandidate] = []
-    for cnt in sorted(contours, key=cv2.contourArea, reverse=True)[:2]:
-        area_ratio = cv2.contourArea(cnt) / total_area
-        if area_ratio < 0.015 or area_ratio > 0.72:
-            continue
-        x, y, bw, bh = cv2.boundingRect(cnt)
-        conf = round(min(0.90, 0.55 + area_ratio * 1.2), 3)
-        if conf >= conf_threshold:
-            out.append(
-                DetectionCandidate(
-                    category="vegetation_intrusion",
-                    confidence=conf,
-                    bbox=_norm_box(x, y, bw, bh, w, h),
-                    drainage_element="u_channel",
-                    pixel_signal=f"opencv_fallback ExG area={area_ratio*100:.1f}%",
-                )
-            )
-    return out[:max_detections]
-
-
-@app.get("/health")
-def health() -> dict[str, Any]:
-    return {
-        "status": "ok",
-        "engine": runtime.engine,
-        "model_name": runtime.model_name,
-        "weights_path": str(DEFAULT_CUSTOM_WEIGHTS),
-        "yolo_world_path": str(YOLO_WORLD_WEIGHTS),
-        "weights_loaded": runtime.custom_yolo is not None or runtime.yolo_world is not None,
-        "classes": CLASSES,
-        "prompts": runtime.active_prompts,
-        "total_inferences": runtime.total_inferences,
-        "last_inference_ms": runtime.last_inference_ms,
-    }
-
-
-@app.post("/reload-weights")
-def reload_weights() -> dict[str, Any]:
-    return runtime.reload_weights()
+    return _nms(out, iou_thresh=0.48)[:max_det]
 
 
 def _run_detection(req: DetectRequest, fast_mode: bool) -> DetectResponse:
@@ -434,20 +431,42 @@ def _run_detection(req: DetectRequest, fast_mode: bool) -> DetectResponse:
     orig_h, orig_w = bgr.shape[:2]
     quality_flag, blur_score, exposure_status = assess_image_quality(bgr)
 
-    if runtime.custom_yolo is not None:
-        dets = detect_custom_yolo(bgr, req.conf_threshold, req.max_detections, fast_mode=fast_mode)
+    active_eng = req.engine_override or runtime.engine
+    used_name = runtime.model_name
+    dets: list[DetectionCandidate] = []
+
+    if active_eng == "yolo11_onnx_fp32" and runtime.onnx_fp32 is not None:
+        dets = _detect_onnx(runtime.onnx_fp32, "onnx_fp32", bgr, req.conf_threshold, req.max_detections)
+        used_name = f"Recon AI YOLO11n ONNX FP32 ({DEFAULT_ONNX_FP32.name})"
+    elif active_eng == "yolo11_onnx_int8" and runtime.onnx_int8 is not None:
+        dets = _detect_onnx(runtime.onnx_int8, "onnx_int8", bgr, req.conf_threshold, req.max_detections)
+        used_name = f"Recon AI YOLO11n ONNX INT8 ({DEFAULT_ONNX_INT8.name})"
+    elif active_eng == "yolo11_ultralytics" and runtime.custom_yolo is not None:
+        dets = _detect_custom_pt(bgr, req.conf_threshold, req.max_detections, fast_mode=fast_mode)
+        used_name = f"Recon AI YOLO11n PyTorch ({DEFAULT_CUSTOM_PT.name})"
+    elif active_eng == "hybrid_yolo11_yoloe" and runtime.onnx_fp32 is not None and runtime.yolo_world is not None:
+        primary = _detect_onnx(runtime.onnx_fp32, "hybrid_onnx", bgr, req.conf_threshold, req.max_detections)
+        aux = _detect_yoloe(bgr, req.conf_threshold, req.max_detections, fast_mode=fast_mode)
+        merged = list(primary)
+        for cand in aux:
+            if cand.category == "channel_cracking":
+                continue
+            if all(_iou(cand.bbox, p.bbox) < 0.35 or cand.category != p.category for p in primary):
+                merged.append(cand)
+        dets = _nms(merged, iou_thresh=0.45)[: req.max_detections]
+        used_name = "Recon AI Hybrid Ensemble (YOLO11n ONNX + YOLOE-11s)"
     elif runtime.yolo_world is not None:
-        dets = detect_yolo_world(bgr, req.conf_threshold, req.max_detections, fast_mode=fast_mode)
-    else:
-        dets = detect_opencv_fallback(bgr, req.conf_threshold, req.max_detections, fast_mode=fast_mode)
+        active_eng = "yoloe_11s_open_vocab"
+        dets = _detect_yoloe(bgr, req.conf_threshold, req.max_detections, fast_mode=fast_mode)
+        used_name = "Ultralytics YOLOE-11s Open-Vocabulary"
 
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
     runtime.total_inferences += 1
     runtime.last_inference_ms = elapsed_ms
 
     return DetectResponse(
-        engine=runtime.engine,
-        model_name=runtime.model_name,
+        engine=active_eng,
+        model_name=used_name,
         inference_ms=elapsed_ms,
         image_width=orig_w,
         image_height=orig_h,
@@ -456,6 +475,53 @@ def _run_detection(req: DetectRequest, fast_mode: bool) -> DetectResponse:
         exposure_status=exposure_status,  # type: ignore[arg-type]
         detections=dets,
     )
+
+
+@app.get("/health")
+def health() -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "version": "2.0.0",
+        "engine": runtime.engine,
+        "model_name": runtime.model_name,
+        "available_engines": runtime.available_engines(),
+        "weights_path": str(DEFAULT_CUSTOM_PT),
+        "onnx_fp32_loaded": runtime.onnx_fp32 is not None,
+        "onnx_int8_loaded": runtime.onnx_int8 is not None,
+        "weights_loaded": any([runtime.onnx_fp32, runtime.onnx_int8, runtime.custom_yolo, runtime.yolo_world]),
+        "classes": CLASSES,
+        "total_inferences": runtime.total_inferences,
+        "last_inference_ms": runtime.last_inference_ms,
+    }
+
+
+@app.get("/models/registry")
+def models_registry() -> dict[str, Any]:
+    manifest = json.loads(MODEL_MANIFEST_PATH.read_text(encoding="utf-8")) if MODEL_MANIFEST_PATH.exists() else None
+    return {
+        "active_engine": runtime.engine,
+        "active_model_name": runtime.model_name,
+        "available_engines": runtime.available_engines(),
+        "manifest": manifest,
+    }
+
+
+@app.post("/models/switch")
+def models_switch(req: SwitchModelRequest) -> dict[str, Any]:
+    with runtime.infer_lock:
+        return runtime.set_engine(req.engine)
+
+
+@app.get("/models/benchmark")
+def models_benchmark() -> dict[str, Any]:
+    if not BENCHMARK_REPORT_PATH.exists():
+        return {"available": False, "report": None}
+    return {"available": True, "report": json.loads(BENCHMARK_REPORT_PATH.read_text(encoding="utf-8"))}
+
+
+@app.post("/reload-weights")
+def reload_weights() -> dict[str, Any]:
+    return runtime.reload_weights()
 
 
 @app.post("/detect", response_model=DetectResponse)

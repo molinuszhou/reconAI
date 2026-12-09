@@ -9,6 +9,7 @@ import { extractDjiExifMetadata } from "./services/exifExtractor";
 import { validateHkAirspaceAndCollision } from "./services/hkAirspaceCad";
 import { generateAppendixBPdfBuffer } from "./services/appendixBPdf";
 import { djiMqttBridge } from "./services/djiMqttBridge";
+import { EDGE_API_KEY, verifyEdgeApiKey } from "./services/edgeSyncService";
 import type { Finding, Inspection, InspectionImage, Slope } from "../drizzle/schema";
 
 describe("Recon AI Production-Grade Upgrades (P0/P1/P2)", () => {
@@ -175,5 +176,13 @@ describe("Recon AI Production-Grade Upgrades (P0/P1/P2)", () => {
     expect(signoffHash).toHaveLength(64);
     expect(pdfBuffer.byteLength).toBeGreaterThan(5000);
     expect(pdfBuffer.subarray(0, 5).toString("ascii")).toBe("%PDF-");
+  });
+
+  it("6. Edge Runtime API Key Verification rejects missing or invalid credentials", () => {
+    expect(verifyEdgeApiKey(EDGE_API_KEY)).toBe(true);
+    expect(verifyEdgeApiKey([EDGE_API_KEY])).toBe(true);
+    expect(verifyEdgeApiKey("invalid-edge-key")).toBe(false);
+    expect(verifyEdgeApiKey(undefined)).toBe(false);
+    expect(verifyEdgeApiKey("")).toBe(false);
   });
 });

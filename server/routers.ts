@@ -60,6 +60,13 @@ import {
 } from "./services/datasetExporter";
 import { getStage1Health, runStage1Detect } from "./services/cvStage1Client";
 import {
+  handleEdgeSyncBatch,
+  promoteModelVersion,
+  readBenchmarkReportFromDisk,
+  readModelManifestFromDisk,
+  syncModelRegistryFromArtifacts,
+} from "./services/edgeSyncService";
+import {
   CAPTURE_PATTERN_META,
   generateRapidModelingFlightPlan,
   runServerSide3dReconstruction,
@@ -2414,6 +2421,184 @@ export const appRouter = router({
     list: publicProcedure
       .input(z.object({ limit: z.number().min(1).max(50).default(20) }).optional())
       .query(async ({ input }) => db.listPilotInquiries(input?.limit ?? 20)),
+  }),
+
+  // =========================================================================
+  // MLOps Model Registry, Multi-Engine Benchmark & Live Vision Sandbox
+  // =========================================================================
+  mlOps: router({
+    overview: publicProcedure.query(async () => {
+      await syncModelRegistryFromArtifacts();
+      const [models, cvHealth] = await Promise.all([
+        db.listMlModelVersions(),
+        getStage1Health(),
+      ]);
+      const manifest = readModelManifestFromDisk();
+      const benchmark = readBenchmarkReportFromDisk();
+      return {
+        models,
+        cvHealth,
+        manifest,
+        benchmark,
+      };
+    }),
+    syncArtifacts: rgeProcedure.mutation(async () => {
+      await syncModelRegistryFromArtifacts();
+      const models = await db.listMlModelVersions();
+      return { ok: true, count: models.length };
+    }),
+    promoteModel: rgeProcedure
+      .input(z.object({ modelCode: z.string().min(2).max(96) }))
+      .mutation(async ({ input, ctx }) => {
+        const actor = ctx.user?.name || "RGE / MLOps Admin";
+        return promoteModelVersion(input.modelCode, actor);
+      }),
+    liveSandboxDetect: publicProcedure
+      .input(
+        z.object({
+          imageBase64: z.string().optional(),
+          imageUrl: z.string().optional(),
+          confThreshold: z.number().min(0.05).max(0.95).default(0.22),
+          engineOverride: z
+            .enum([
+              "hybrid_yolo11_yoloe",
+              "yolo11_onnx_fp32",
+              "yolo11_onnx_int8",
+              "yolo11_ultralytics",
+              "yoloe_11s_open_vocab",
+            ])
+            .optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const result = await runStage1Detect({
+          imageBase64: input.imageBase64,
+          imageUrl: input.imageUrl,
+          confThreshold: input.confThreshold,
+          maxDetections: 12,
+          engineOverride: input.engineOverride,
+        });
+        if (!result) {
+          throw new Error("Stage-1 CV 微服务当前未响应（请确认端口 8100 已启动）");
+        }
+        return result;
+      }),
+  }),
+
+  // =========================================================================
+  // Airborne / Field Edge Fleet & Offline Store-and-Forward Resync
+  // =========================================================================
+  edge: router({
+    fleetOverview: publicProcedure.query(async () => {
+      await syncModelRegistryFromArtifacts();
+      const [nodes, batches, models] = await Promise.all([
+        db.listEdgeNodes(),
+        db.listEdgeSyncBatches(40),
+        db.listMlModelVersions(),
+      ]);
+      const activeModel = models.find(m => m.status === "active") ?? models[0] ?? null;
+      return {
+        nodes,
+        batches,
+        activeModel,
+        edgeApiEndpoint: "/api/edge/sync/batch",
+      };
+    }),
+    dispatchOtaTarget: rgeProcedure
+      .input(
+        z.object({
+          deviceUid: z.string().min(2).max(64),
+          targetModelCode: z.string().min(2).max(96),
+        })
+      )
+      .mutation(async ({ input, ctx }) => {
+        const model = await db.getMlModelVersionByCode(input.targetModelCode);
+        if (!model) throw new Error(`Target model not found: ${input.targetModelCode}`);
+        const node = await db.setEdgeNodeTargetModel(input.deviceUid, input.targetModelCode);
+        await db.createAuditLog({
+          entityType: "mission",
+          entityId: node?.id ?? 1,
+          action: "EDGE_OTA_TARGET_DISPATCHED",
+          actorName: ctx.user?.name || "RGE Admin",
+          actorRole: "Edge Fleet Governance",
+          modelVersion: input.targetModelCode,
+          afterJson: { deviceUid: input.deviceUid, targetModelCode: input.targetModelCode, sha256: model.sha256 },
+          notes: `向边缘节点 ${input.deviceUid} 下发 OTA 模型目标：${input.targetModelCode}`,
+        });
+        return node;
+      }),
+    triggerBenchResync: pilotProcedure
+      .input(
+        z.object({
+          deviceUid: z.string().default("EDGE-JETSON-HKSTP-01"),
+          slopeNo: z.string().default("11SW-A/C142"),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const now = new Date();
+        const stamp = now.toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
+        const batchUuid = `EDGEBATCH-BENCH-${stamp}`;
+        return handleEdgeSyncBatch({
+          batchUuid,
+          deviceUid: input.deviceUid,
+          slopeNo: input.slopeNo,
+          missionCode: `MSN-EDGE-${stamp.slice(0, 8)}`,
+          capturedOfflineAt: now.toISOString(),
+          payloadSha256: "bench-verified-sha256-" + stamp.padEnd(42, "0"),
+          frames: [
+            {
+              frameUid: `FRM-${stamp}-01`,
+              fileName: `DJI_M3E_EDGE_${stamp}_01.jpg`,
+              capturedAt: now.toISOString(),
+              latitude: 22.2782,
+              longitude: 114.1588,
+              altitudeM: 66.4,
+              gimbalPitchDeg: -65,
+              slopeZone: "berm_channel",
+              qualityFlag: "pass",
+              blurScore: 91.4,
+              exposureStatus: "ok",
+              pdpoRedacted: true,
+              pdpoRedactedCount: 1,
+              modelCode: "recon_drainage_yolo11n_v1_onnx_fp32",
+              inferenceMs: 28.4,
+              detections: [
+                {
+                  category: "channel_cracking",
+                  confidence: 0.78,
+                  bbox: { x: 210, y: 310, w: 320, h: 190 },
+                  drainage_element: "u_channel",
+                },
+              ],
+            },
+            {
+              frameUid: `FRM-${stamp}-02`,
+              fileName: `DJI_M3E_EDGE_${stamp}_02.jpg`,
+              capturedAt: now.toISOString(),
+              latitude: 22.2784,
+              longitude: 114.1591,
+              altitudeM: 69.1,
+              gimbalPitchDeg: -68,
+              slopeZone: "catchpit",
+              qualityFlag: "pass",
+              blurScore: 89.2,
+              exposureStatus: "ok",
+              pdpoRedacted: true,
+              pdpoRedactedCount: 0,
+              modelCode: "recon_drainage_yolo11n_v1_onnx_fp32",
+              inferenceMs: 26.9,
+              detections: [
+                {
+                  category: "debris_accumulation",
+                  confidence: 0.71,
+                  bbox: { x: 420, y: 260, w: 280, h: 240 },
+                  drainage_element: "catchpit",
+                },
+              ],
+            },
+          ],
+        });
+      }),
   }),
 });
 

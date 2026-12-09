@@ -610,3 +610,98 @@ export const pilotInquiries = mysqlTable("pilotInquiries", {
 
 export type PilotInquiry = typeof pilotInquiries.$inferSelect;
 export type InsertPilotInquiry = typeof pilotInquiries.$inferInsert;
+
+export const mlModelVersions = mysqlTable("mlModelVersions", {
+  id: int("id").autoincrement().primaryKey(),
+  modelCode: varchar("modelCode", { length: 96 }).notNull().unique(),
+  name: varchar("name", { length: 160 }).notNull(),
+  architecture: varchar("architecture", { length: 64 }).notNull(),
+  engineMode: mysqlEnum("engineMode", [
+    "hybrid_yolo11_yoloe",
+    "yolo11_onnx_fp32",
+    "yolo11_onnx_int8",
+    "yolo11_ultralytics",
+    "yoloe_11s_open_vocab",
+  ]).notNull(),
+  format: mysqlEnum("format", [
+    "pytorch_pt",
+    "onnx_fp32",
+    "onnx_int8",
+    "tensorrt_fp16",
+    "hybrid_ensemble",
+  ]).notNull(),
+  trainingDataset: varchar("trainingDataset", { length: 160 }).notNull(),
+  inputSize: int("inputSize").default(416).notNull(),
+  artifactPath: varchar("artifactPath", { length: 255 }).notNull(),
+  sha256: varchar("sha256", { length: 128 }).notNull(),
+  fileSizeMb: double("fileSizeMb").default(0).notNull(),
+  status: mysqlEnum("status", ["staging", "active", "archived"]).default("staging").notNull(),
+  metricsJson: json("metricsJson").$type<{
+    mAP50: number;
+    mAP50_95: number;
+    precision: number;
+    recall: number;
+    f1: number;
+    negativeFpr: number;
+    latencyP50Ms: number;
+    latencyP95Ms: number;
+    fpsP50: number;
+    perClassAp50?: Record<string, number>;
+  }>(),
+  promotedBy: varchar("promotedBy", { length: 80 }),
+  promotedAt: timestamp("promotedAt"),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type MlModelVersion = typeof mlModelVersions.$inferSelect;
+export type InsertMlModelVersion = typeof mlModelVersions.$inferInsert;
+
+export const edgeNodes = mysqlTable("edgeNodes", {
+  id: int("id").autoincrement().primaryKey(),
+  deviceUid: varchar("deviceUid", { length: 64 }).notNull().unique(),
+  name: varchar("name", { length: 160 }).notNull(),
+  organizationId: int("organizationId").default(1).notNull(),
+  hardwareProfile: varchar("hardwareProfile", { length: 120 }).notNull(),
+  firmwareVersion: varchar("firmwareVersion", { length: 64 }).default("recon-edge-v2.0.0").notNull(),
+  activeModelCode: varchar("activeModelCode", { length: 96 }).notNull(),
+  targetModelCode: varchar("targetModelCode", { length: 96 }),
+  activeModelSha256: varchar("activeModelSha256", { length: 128 }),
+  status: mysqlEnum("status", ["online", "offline", "syncing", "degraded"]).default("online").notNull(),
+  pendingQueueCount: int("pendingQueueCount").default(0).notNull(),
+  totalSyncedFrames: int("totalSyncedFrames").default(0).notNull(),
+  telemetryJson: json("telemetryJson").$type<{
+    arch?: string;
+    ortProviders?: string[];
+    diskFreeGb?: number;
+    tempC?: number;
+    batteryPct?: number;
+    signalDbm?: number;
+  }>(),
+  lastHeartbeatAt: timestamp("lastHeartbeatAt").defaultNow().notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type EdgeNode = typeof edgeNodes.$inferSelect;
+export type InsertEdgeNode = typeof edgeNodes.$inferInsert;
+
+export const edgeSyncBatches = mysqlTable("edgeSyncBatches", {
+  id: int("id").autoincrement().primaryKey(),
+  batchUuid: varchar("batchUuid", { length: 96 }).notNull().unique(),
+  deviceUid: varchar("deviceUid", { length: 64 }).notNull(),
+  slopeId: int("slopeId"),
+  slopeNo: varchar("slopeNo", { length: 48 }).notNull(),
+  missionCode: varchar("missionCode", { length: 64 }).notNull(),
+  inspectionId: int("inspectionId"),
+  frameCount: int("frameCount").default(0).notNull(),
+  detectionsCount: int("detectionsCount").default(0).notNull(),
+  pdpoRedactedCount: int("pdpoRedactedCount").default(0).notNull(),
+  payloadSha256: varchar("payloadSha256", { length: 128 }).notNull(),
+  status: mysqlEnum("status", ["synced", "duplicate_ignored", "failed"]).default("synced").notNull(),
+  capturedOfflineAt: varchar("capturedOfflineAt", { length: 48 }).notNull(),
+  reconciliationNotes: text("reconciliationNotes"),
+  syncedAt: timestamp("syncedAt").defaultNow().notNull(),
+});
+
+export type EdgeSyncBatch = typeof edgeSyncBatches.$inferSelect;
+export type InsertEdgeSyncBatch = typeof edgeSyncBatches.$inferInsert;

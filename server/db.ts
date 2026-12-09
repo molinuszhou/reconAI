@@ -3,16 +3,21 @@ import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 import {
   auditLogs,
+  edgeNodes,
+  edgeSyncBatches,
   findings,
   fieldLinkConfigs,
   flightControlLogs,
   InsertAuditLog,
+  InsertEdgeNode,
+  InsertEdgeSyncBatch,
   InsertFieldLinkConfig,
   InsertFinding,
   InsertFlightControlLog,
   InsertInspection,
   InsertInspectionImage,
   InsertMission,
+  InsertMlModelVersion,
   InsertModelingJob,
   InsertPilotInquiry,
   InsertReportExport,
@@ -22,6 +27,7 @@ import {
   inspectionImages,
   inspections,
   missions,
+  mlModelVersions,
   modelingJobs,
   pilotInquiries,
   reportExports,
@@ -488,4 +494,134 @@ export async function listPilotInquiries(limit = 30) {
     .from(pilotInquiries)
     .orderBy(desc(pilotInquiries.createdAt))
     .limit(limit);
+}
+
+// --- MLOps Model Registry ---
+export async function listMlModelVersions() {
+  const db = await requireDb();
+  return db.select().from(mlModelVersions).orderBy(desc(mlModelVersions.id));
+}
+
+export async function getMlModelVersionByCode(modelCode: string) {
+  const db = await requireDb();
+  const rows = await db
+    .select()
+    .from(mlModelVersions)
+    .where(eq(mlModelVersions.modelCode, modelCode))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function upsertMlModelVersion(data: InsertMlModelVersion) {
+  const db = await requireDb();
+  await db
+    .insert(mlModelVersions)
+    .values(data)
+    .onDuplicateKeyUpdate({
+      set: {
+        name: data.name,
+        architecture: data.architecture,
+        engineMode: data.engineMode,
+        format: data.format,
+        trainingDataset: data.trainingDataset,
+        inputSize: data.inputSize,
+        artifactPath: data.artifactPath,
+        sha256: data.sha256,
+        fileSizeMb: data.fileSizeMb,
+        metricsJson: data.metricsJson,
+        notes: data.notes,
+      },
+    });
+  return getMlModelVersionByCode(data.modelCode);
+}
+
+export async function setActiveMlModelVersion(modelCode: string, promotedBy: string) {
+  const db = await requireDb();
+  await db
+    .update(mlModelVersions)
+    .set({ status: "staging" })
+    .where(eq(mlModelVersions.status, "active"));
+  await db
+    .update(mlModelVersions)
+    .set({ status: "active", promotedBy, promotedAt: new Date() })
+    .where(eq(mlModelVersions.modelCode, modelCode));
+  return getMlModelVersionByCode(modelCode);
+}
+
+// --- Edge Fleet Nodes & Offline Resync Batches ---
+export async function listEdgeNodes() {
+  const db = await requireDb();
+  return db.select().from(edgeNodes).orderBy(desc(edgeNodes.lastHeartbeatAt));
+}
+
+export async function getEdgeNodeByUid(deviceUid: string) {
+  const db = await requireDb();
+  const rows = await db
+    .select()
+    .from(edgeNodes)
+    .where(eq(edgeNodes.deviceUid, deviceUid))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function upsertEdgeNode(data: InsertEdgeNode) {
+  const db = await requireDb();
+  await db
+    .insert(edgeNodes)
+    .values(data)
+    .onDuplicateKeyUpdate({
+      set: {
+        name: data.name,
+        hardwareProfile: data.hardwareProfile,
+        firmwareVersion: data.firmwareVersion,
+        activeModelCode: data.activeModelCode,
+        targetModelCode: data.targetModelCode,
+        activeModelSha256: data.activeModelSha256,
+        status: data.status,
+        pendingQueueCount: data.pendingQueueCount,
+        totalSyncedFrames: data.totalSyncedFrames,
+        telemetryJson: data.telemetryJson,
+        lastHeartbeatAt: data.lastHeartbeatAt ?? new Date(),
+      },
+    });
+  return getEdgeNodeByUid(data.deviceUid);
+}
+
+export async function setEdgeNodeTargetModel(deviceUid: string, targetModelCode: string) {
+  const db = await requireDb();
+  await db
+    .update(edgeNodes)
+    .set({ targetModelCode })
+    .where(eq(edgeNodes.deviceUid, deviceUid));
+  return getEdgeNodeByUid(deviceUid);
+}
+
+export async function listEdgeSyncBatches(limit = 50) {
+  const db = await requireDb();
+  return db
+    .select()
+    .from(edgeSyncBatches)
+    .orderBy(desc(edgeSyncBatches.syncedAt))
+    .limit(limit);
+}
+
+export async function getEdgeSyncBatchByUuid(batchUuid: string) {
+  const db = await requireDb();
+  const rows = await db
+    .select()
+    .from(edgeSyncBatches)
+    .where(eq(edgeSyncBatches.batchUuid, batchUuid))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function createEdgeSyncBatch(data: InsertEdgeSyncBatch) {
+  const db = await requireDb();
+  const [res] = await db.insert(edgeSyncBatches).values(data);
+  const rows = await db
+    .select()
+    .from(edgeSyncBatches)
+    .where(eq(edgeSyncBatches.id, Number(res.insertId)))
+    .limit(1);
+  return rows[0] ?? null;
 }

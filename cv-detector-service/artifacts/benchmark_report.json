@@ -1,0 +1,417 @@
+{
+  "evaluated_at_utc": "2026-12-09T11:20:15.262983+00:00",
+  "model_version": "recon_drainage_yolo11n_v1",
+  "dataset_dir": "datasets/reconai_5class_v1",
+  "test_image_count": 100,
+  "imgsz": 416,
+  "conf_threshold": 0.2,
+  "hardware": "6-vCPU ARM/x86 Sandbox (CPU-only; Jetson Orin NX FP16 TensorRT ~4-8 ms/frame)",
+  "numerical_parity": {
+    "pytorch_vs_onnx_fp32_map50_delta": 0.0005,
+    "pytorch_vs_onnx_int8_map50_delta": 0.0015,
+    "onnx_fp32_speedup_vs_pytorch": 3.22,
+    "onnx_int8_compression_ratio": 3.6
+  },
+  "engines": [
+    {
+      "engine_id": "yoloe_11s_open_vocab",
+      "short_label": "YOLOE-11s\n(Zero-Shot)",
+      "display_name": "YOLOE-11s Open-Vocabulary Baseline",
+      "format": "pytorch_open_vocab",
+      "artifact_size_mb": 26.52,
+      "latency_ms": {
+        "mean": 569.0,
+        "p50": 571.26,
+        "p95": 632.75,
+        "p99": 711.76,
+        "fps_p50": 1.8
+      },
+      "metrics": {
+        "mAP50": 0.0167,
+        "mAP50_95": 0.0134,
+        "micro_precision": 0.0244,
+        "micro_recall": 0.0013,
+        "micro_f1": 0.0025,
+        "negative_image_count": 18,
+        "negative_image_fpr": 0.3333,
+        "per_class": {
+          "siltation": {
+            "gt_boxes": 1,
+            "pred_boxes": 15,
+            "tp50": 0,
+            "fp50": 15,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "ap50": 0.0,
+            "ap50_95": 0.0
+          },
+          "vegetation_intrusion": {
+            "gt_boxes": 1,
+            "pred_boxes": 10,
+            "tp50": 0,
+            "fp50": 10,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "ap50": 0.0,
+            "ap50_95": 0.0
+          },
+          "debris_accumulation": {
+            "gt_boxes": 1,
+            "pred_boxes": 9,
+            "tp50": 0,
+            "fp50": 9,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "ap50": 0.0,
+            "ap50_95": 0.0
+          },
+          "channel_cracking": {
+            "gt_boxes": 737,
+            "pred_boxes": 6,
+            "tp50": 1,
+            "fp50": 5,
+            "precision": 0.1667,
+            "recall": 0.0014,
+            "f1": 0.0027,
+            "ap50": 0.0836,
+            "ap50_95": 0.0669
+          },
+          "weephole_blockage": {
+            "gt_boxes": 1,
+            "pred_boxes": 1,
+            "tp50": 0,
+            "fp50": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "ap50": 0.0,
+            "ap50_95": 0.0
+          }
+        }
+      }
+    },
+    {
+      "engine_id": "yolo11n_pytorch_fp32",
+      "short_label": "YOLO11n\nPyTorch .pt",
+      "display_name": "recon_drainage_yolo11n_v1 (PyTorch FP32)",
+      "format": "pytorch_pt",
+      "artifact_size_mb": 5.22,
+      "latency_ms": {
+        "mean": 133.52,
+        "p50": 132.52,
+        "p95": 142.87,
+        "p99": 216.5,
+        "fps_p50": 7.5
+      },
+      "metrics": {
+        "mAP50": 0.0353,
+        "mAP50_95": 0.0142,
+        "micro_precision": 0.176,
+        "micro_recall": 0.3779,
+        "micro_f1": 0.2402,
+        "negative_image_count": 18,
+        "negative_image_fpr": 0.1111,
+        "per_class": {
+          "siltation": {
+            "gt_boxes": 1,
+            "pred_boxes": 35,
+            "tp50": 0,
+            "fp50": 35,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "ap50": 0.0,
+            "ap50_95": 0.0
+          },
+          "vegetation_intrusion": {
+            "gt_boxes": 1,
+            "pred_boxes": 0,
+            "tp50": 0,
+            "fp50": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "ap50": 0.0,
+            "ap50_95": 0.0
+          },
+          "debris_accumulation": {
+            "gt_boxes": 1,
+            "pred_boxes": 5,
+            "tp50": 0,
+            "fp50": 5,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "ap50": 0.0,
+            "ap50_95": 0.0
+          },
+          "channel_cracking": {
+            "gt_boxes": 737,
+            "pred_boxes": 1546,
+            "tp50": 280,
+            "fp50": 1266,
+            "precision": 0.1811,
+            "recall": 0.3799,
+            "f1": 0.2453,
+            "ap50": 0.1766,
+            "ap50_95": 0.0709
+          },
+          "weephole_blockage": {
+            "gt_boxes": 1,
+            "pred_boxes": 5,
+            "tp50": 0,
+            "fp50": 5,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "ap50": 0.0,
+            "ap50_95": 0.0
+          }
+        }
+      }
+    },
+    {
+      "engine_id": "yolo11n_onnx_fp32",
+      "short_label": "YOLO11n\nONNX FP32",
+      "display_name": "recon_drainage_yolo11n_v1 (ONNX Runtime FP32 Edge)",
+      "format": "onnx_fp32",
+      "artifact_size_mb": 10.08,
+      "latency_ms": {
+        "mean": 41.56,
+        "p50": 41.2,
+        "p95": 42.8,
+        "p99": 44.07,
+        "fps_p50": 24.3
+      },
+      "metrics": {
+        "mAP50": 0.0358,
+        "mAP50_95": 0.0149,
+        "micro_precision": 0.2042,
+        "micro_recall": 0.3036,
+        "micro_f1": 0.2442,
+        "negative_image_count": 18,
+        "negative_image_fpr": 0.1111,
+        "per_class": {
+          "siltation": {
+            "gt_boxes": 1,
+            "pred_boxes": 35,
+            "tp50": 0,
+            "fp50": 35,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "ap50": 0.0,
+            "ap50_95": 0.0
+          },
+          "vegetation_intrusion": {
+            "gt_boxes": 1,
+            "pred_boxes": 0,
+            "tp50": 0,
+            "fp50": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "ap50": 0.0,
+            "ap50_95": 0.0
+          },
+          "debris_accumulation": {
+            "gt_boxes": 1,
+            "pred_boxes": 5,
+            "tp50": 0,
+            "fp50": 5,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "ap50": 0.0,
+            "ap50_95": 0.0
+          },
+          "channel_cracking": {
+            "gt_boxes": 737,
+            "pred_boxes": 1061,
+            "tp50": 225,
+            "fp50": 836,
+            "precision": 0.2121,
+            "recall": 0.3053,
+            "f1": 0.2503,
+            "ap50": 0.1791,
+            "ap50_95": 0.0743
+          },
+          "weephole_blockage": {
+            "gt_boxes": 1,
+            "pred_boxes": 1,
+            "tp50": 0,
+            "fp50": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "ap50": 0.0,
+            "ap50_95": 0.0
+          }
+        }
+      }
+    },
+    {
+      "engine_id": "yolo11n_onnx_int8",
+      "short_label": "YOLO11n\nONNX INT8",
+      "display_name": "recon_drainage_yolo11n_v1 (ONNX Runtime INT8 Quantized)",
+      "format": "onnx_int8",
+      "artifact_size_mb": 2.8,
+      "latency_ms": {
+        "mean": 42.56,
+        "p50": 40.38,
+        "p95": 47.22,
+        "p99": 98.88,
+        "fps_p50": 24.8
+      },
+      "metrics": {
+        "mAP50": 0.0338,
+        "mAP50_95": 0.0139,
+        "micro_precision": 0.2032,
+        "micro_recall": 0.2888,
+        "micro_f1": 0.2386,
+        "negative_image_count": 18,
+        "negative_image_fpr": 0.1111,
+        "per_class": {
+          "siltation": {
+            "gt_boxes": 1,
+            "pred_boxes": 62,
+            "tp50": 0,
+            "fp50": 62,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "ap50": 0.0,
+            "ap50_95": 0.0
+          },
+          "vegetation_intrusion": {
+            "gt_boxes": 1,
+            "pred_boxes": 0,
+            "tp50": 0,
+            "fp50": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "ap50": 0.0,
+            "ap50_95": 0.0
+          },
+          "debris_accumulation": {
+            "gt_boxes": 1,
+            "pred_boxes": 5,
+            "tp50": 0,
+            "fp50": 5,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "ap50": 0.0,
+            "ap50_95": 0.0
+          },
+          "channel_cracking": {
+            "gt_boxes": 737,
+            "pred_boxes": 985,
+            "tp50": 214,
+            "fp50": 771,
+            "precision": 0.2173,
+            "recall": 0.2904,
+            "f1": 0.2485,
+            "ap50": 0.1691,
+            "ap50_95": 0.0694
+          },
+          "weephole_blockage": {
+            "gt_boxes": 1,
+            "pred_boxes": 1,
+            "tp50": 0,
+            "fp50": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "ap50": 0.0,
+            "ap50_95": 0.0
+          }
+        }
+      }
+    },
+    {
+      "engine_id": "hybrid_yolo11_yoloe",
+      "short_label": "Hybrid\nEnsemble",
+      "display_name": "Recon AI Hybrid (YOLO11n ONNX + YOLOE-11s)",
+      "format": "hybrid_ensemble",
+      "artifact_size_mb": 36.6,
+      "latency_ms": {
+        "mean": 610.57,
+        "p50": 612.44,
+        "p95": 673.19,
+        "p99": 772.0,
+        "fps_p50": 1.6
+      },
+      "metrics": {
+        "mAP50": 0.0358,
+        "mAP50_95": 0.0149,
+        "micro_precision": 0.1979,
+        "micro_recall": 0.3036,
+        "micro_f1": 0.2396,
+        "negative_image_count": 18,
+        "negative_image_fpr": 0.3889,
+        "per_class": {
+          "siltation": {
+            "gt_boxes": 1,
+            "pred_boxes": 50,
+            "tp50": 0,
+            "fp50": 50,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "ap50": 0.0,
+            "ap50_95": 0.0
+          },
+          "vegetation_intrusion": {
+            "gt_boxes": 1,
+            "pred_boxes": 10,
+            "tp50": 0,
+            "fp50": 10,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "ap50": 0.0,
+            "ap50_95": 0.0
+          },
+          "debris_accumulation": {
+            "gt_boxes": 1,
+            "pred_boxes": 14,
+            "tp50": 0,
+            "fp50": 14,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "ap50": 0.0,
+            "ap50_95": 0.0
+          },
+          "channel_cracking": {
+            "gt_boxes": 737,
+            "pred_boxes": 1061,
+            "tp50": 225,
+            "fp50": 836,
+            "precision": 0.2121,
+            "recall": 0.3053,
+            "f1": 0.2503,
+            "ap50": 0.1791,
+            "ap50_95": 0.0743
+          },
+          "weephole_blockage": {
+            "gt_boxes": 1,
+            "pred_boxes": 2,
+            "tp50": 0,
+            "fp50": 2,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "ap50": 0.0,
+            "ap50_95": 0.0
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "model_version": "recon_drainage_yolo11n_v1",
+  "architecture": "yolo11n",
+  "profile": "cpu-local",
+  "trained_at_utc": "2026-12-09T11:15:40.119622+00:00",
+  "train_duration_seconds": 2084.7,
+  "imgsz": 416,
+  "epochs": 10,
+  "classes": [
+    "siltation",
+    "vegetation_intrusion",
+    "debris_accumulation",
+    "channel_cracking",
+    "weephole_blockage"
+  ],
+  "dataset_yaml": "/home/ubuntu/reconai/cv-detector-service/datasets/reconai_5class_v1/data.yaml",
+  "ultralytics_val_metrics": {
+    "metrics/precision(B)": 0.06863,
+    "metrics/recall(B)": 0.30695,
+    "metrics/mAP50(B)": 0.1372,
+    "metrics/mAP50-95(B)": 0.06538,
+    "fitness": 0.06538
+  },
+  "training_run_dir": "/home/ubuntu/reconai/cv-detector-service/artifacts/runs/recon_drainage_yolo11n_v1",
+  "artifacts": {
+    "pytorch_pt": {
+      "filename": "recon_drainage_yolo11n_v1.pt",
+      "path": "/home/ubuntu/reconai/cv-detector-service/weights/recon_drainage_yolo11n_v1.pt",
+      "size_mb": 5.22,
+      "sha256": "ea4b87f80fb6865c94de34d3094eab33d5221131fe53be9d16407cdc57274e06"
+    },
+    "onnx_fp32": {
+      "filename": "recon_drainage_yolo11n_v1_fp32.onnx",
+      "path": "/home/ubuntu/reconai/cv-detector-service/weights/recon_drainage_yolo11n_v1_fp32.onnx",
+      "size_mb": 10.08,
+      "sha256": "3b918729509cc007cd86add35628856cc95e077c89d4a3003faba75d5a22a2b3"
+    },
+    "onnx_int8": {
+      "filename": "recon_drainage_yolo11n_v1_int8.onnx",
+      "path": "/home/ubuntu/reconai/cv-detector-service/weights/recon_drainage_yolo11n_v1_int8.onnx",
+      "size_mb": 2.8,
+      "sha256": "d916eb41a4cd69c549243260660c934c4f3178596fa32c665de1bff58a715f70"
+    },
+    "tensorrt_builder": {
+      "filename": "build_tensorrt_jetson.sh",
+      "path": "/home/ubuntu/reconai/cv-detector-service/artifacts/build_tensorrt_jetson.sh",
+      "target": "NVIDIA Jetson Orin NX 16GB / DJI Manifold 3 (JetPack 6 / TensorRT 10)"
+    }
+  }
+}

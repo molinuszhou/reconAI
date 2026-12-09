@@ -1,0 +1,61 @@
+CREATE TABLE `edgeNodes` (
+	`id` int AUTO_INCREMENT NOT NULL,
+	`deviceUid` varchar(64) NOT NULL,
+	`name` varchar(160) NOT NULL,
+	`organizationId` int NOT NULL DEFAULT 1,
+	`hardwareProfile` varchar(120) NOT NULL,
+	`firmwareVersion` varchar(64) NOT NULL DEFAULT 'recon-edge-v2.0.0',
+	`activeModelCode` varchar(96) NOT NULL,
+	`targetModelCode` varchar(96),
+	`activeModelSha256` varchar(128),
+	`status` enum('online','offline','syncing','degraded') NOT NULL DEFAULT 'online',
+	`pendingQueueCount` int NOT NULL DEFAULT 0,
+	`totalSyncedFrames` int NOT NULL DEFAULT 0,
+	`telemetryJson` json,
+	`lastHeartbeatAt` timestamp NOT NULL DEFAULT (now()),
+	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	CONSTRAINT `edgeNodes_id` PRIMARY KEY(`id`),
+	CONSTRAINT `edgeNodes_deviceUid_unique` UNIQUE(`deviceUid`)
+);
+--> statement-breakpoint
+CREATE TABLE `edgeSyncBatches` (
+	`id` int AUTO_INCREMENT NOT NULL,
+	`batchUuid` varchar(96) NOT NULL,
+	`deviceUid` varchar(64) NOT NULL,
+	`slopeId` int,
+	`slopeNo` varchar(48) NOT NULL,
+	`missionCode` varchar(64) NOT NULL,
+	`inspectionId` int,
+	`frameCount` int NOT NULL DEFAULT 0,
+	`detectionsCount` int NOT NULL DEFAULT 0,
+	`pdpoRedactedCount` int NOT NULL DEFAULT 0,
+	`payloadSha256` varchar(128) NOT NULL,
+	`status` enum('synced','duplicate_ignored','failed') NOT NULL DEFAULT 'synced',
+	`capturedOfflineAt` varchar(48) NOT NULL,
+	`reconciliationNotes` text,
+	`syncedAt` timestamp NOT NULL DEFAULT (now()),
+	CONSTRAINT `edgeSyncBatches_id` PRIMARY KEY(`id`),
+	CONSTRAINT `edgeSyncBatches_batchUuid_unique` UNIQUE(`batchUuid`)
+);
+--> statement-breakpoint
+CREATE TABLE `mlModelVersions` (
+	`id` int AUTO_INCREMENT NOT NULL,
+	`modelCode` varchar(96) NOT NULL,
+	`name` varchar(160) NOT NULL,
+	`architecture` varchar(64) NOT NULL,
+	`engineMode` enum('hybrid_yolo11_yoloe','yolo11_onnx_fp32','yolo11_onnx_int8','yolo11_ultralytics','yoloe_11s_open_vocab') NOT NULL,
+	`format` enum('pytorch_pt','onnx_fp32','onnx_int8','tensorrt_fp16','hybrid_ensemble') NOT NULL,
+	`trainingDataset` varchar(160) NOT NULL,
+	`inputSize` int NOT NULL DEFAULT 416,
+	`artifactPath` varchar(255) NOT NULL,
+	`sha256` varchar(128) NOT NULL,
+	`fileSizeMb` double NOT NULL DEFAULT 0,
+	`status` enum('staging','active','archived') NOT NULL DEFAULT 'staging',
+	`metricsJson` json,
+	`promotedBy` varchar(80),
+	`promotedAt` timestamp,
+	`notes` text,
+	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	CONSTRAINT `mlModelVersions_id` PRIMARY KEY(`id`),
+	CONSTRAINT `mlModelVersions_modelCode_unique` UNIQUE(`modelCode`)
+);

@@ -92,6 +92,7 @@ export async function runStage1Detect(params: {
   confThreshold?: number;
   maxDetections?: number;
   fastFrame?: boolean;
+  engineOverride?: string;
 }): Promise<Stage1DetectResult | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), params.fastFrame ? 4000 : 12000);
@@ -106,6 +107,7 @@ export async function runStage1Detect(params: {
         image_base64: params.imageBase64,
         conf_threshold: params.confThreshold ?? 0.38,
         max_detections: params.maxDetections ?? 6,
+        engine_override: params.engineOverride,
       }),
     });
     if (!resp.ok) return null;

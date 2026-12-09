@@ -34,6 +34,13 @@ import { djiMqttBridge } from "../services/djiMqttBridge";
 import { checkNodeOdmHealth } from "../services/webodmClient";
 import { jobQueueMetrics, registerJobHandler } from "../services/jobQueue";
 import { runTwoStageVisualAnalysis } from "../services/visionAnalyzer";
+import {
+  handleEdgeHeartbeat,
+  handleEdgeSyncBatch,
+  syncModelRegistryFromArtifacts,
+  verifyEdgeApiKey,
+  type EdgeSyncBatchPayload,
+} from "../services/edgeSyncService";
 
 const serverStartedAt = Date.now();
 let httpRequestsTotal = 0;
@@ -80,6 +87,7 @@ async function startServer() {
 
   // Initialize multi-tenant orgs/users & optional DJI EMQX MQTT bridge
   void ensureDefaultOrgsAndUsers().catch(err => console.warn("[AuthSeed]", err));
+  void syncModelRegistryFromArtifacts().catch(err => console.warn("[MLOpsSeed]", err));
   djiMqttBridge.init();
 
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
@@ -315,6 +323,72 @@ async function startServer() {
   app.get("/api/cv/health", async (_req, res) => {
     const health = await getStage1Health();
     res.json(health);
+  });
+
+  // Airborne / Field Edge Node REST API (device API-key authenticated)
+  app.post("/api/edge/heartbeat", async (req, res) => {
+    if (!verifyEdgeApiKey(req.headers["x-reconai-edge-key"])) {
+      res.status(401).json({ error: "Invalid or missing X-ReconAI-Edge-Key" });
+      return;
+    }
+    try {
+      const result = await handleEdgeHeartbeat(req.body ?? {});
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post("/api/edge/sync/batch", async (req, res) => {
+    if (!verifyEdgeApiKey(req.headers["x-reconai-edge-key"])) {
+      res.status(401).json({ error: "Invalid or missing X-ReconAI-Edge-Key" });
+      return;
+    }
+    try {
+      const payload = req.body as EdgeSyncBatchPayload;
+      if (!payload?.batchUuid || !payload?.deviceUid || !Array.isArray(payload.frames)) {
+        res.status(400).json({ error: "batchUuid, deviceUid, and frames[] are required" });
+        return;
+      }
+      const result = await handleEdgeSyncBatch(payload);
+      res.json(result);
+    } catch (err) {
+      console.error("[EdgeSync] Batch ingestion failed:", err);
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get("/api/edge/models/active", async (req, res) => {
+    if (!verifyEdgeApiKey(req.headers["x-reconai-edge-key"])) {
+      res.status(401).json({ error: "Invalid or missing X-ReconAI-Edge-Key" });
+      return;
+    }
+    try {
+      await syncModelRegistryFromArtifacts();
+      const models = await db.listMlModelVersions();
+      const active =
+        models.find(m => m.status === "active") ??
+        models.find(m => m.format === "onnx_fp32") ??
+        models[0] ??
+        null;
+      res.json({
+        ok: true,
+        activeModel: active
+          ? {
+              modelCode: active.modelCode,
+              name: active.name,
+              format: active.format,
+              engineMode: active.engineMode,
+              sha256: active.sha256,
+              fileSizeMb: active.fileSizeMb,
+              inputSize: active.inputSize,
+              artifactPath: active.artifactPath,
+            }
+          : null,
+      });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
   });
 
   // Live published Rapid 3D Reality Mesh & OGC 3D Tiles 1.1 server (tileset.json, model.glb, cloud.ply)

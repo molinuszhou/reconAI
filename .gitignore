@@ -104,6 +104,8 @@ temp/
 # Database
 *.db
 *.sqlite
+*.sqlite-wal
+*.sqlite-shm
 *.sqlite3
 
 # Webdev artifacts (checkpoint zips, migrations, etc.)
@@ -120,8 +122,12 @@ cv-detector-service/weights/*.ts
 cv-detector-service/weights/*.onnx
 cv-detector-service/*.pt
 cv-detector-service/*.ts
+/mobileclip_blt.ts
 yoloe11_vlm_benchmark.png
 cv-detector-service/published_models/
+cv-detector-service/datasets/
+cv-detector-service/artifacts/runs/
+edge-runtime/data/
 slope_defect_samples/
 marketing/*.mp4
 marketing/audio/

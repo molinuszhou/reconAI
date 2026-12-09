@@ -24,6 +24,7 @@ import {
   RefreshCw,
   LogIn,
   LogOut,
+  Cpu,
 } from "lucide-react";
 
 const LOGO_HORIZONTAL_DARK = "/brand/reconai-horizontal-dark.png";
@@ -38,6 +39,7 @@ const NAV_ITEMS = [
   { path: "/review", key: "nav.review", sub: "RGE Review", icon: ClipboardCheck },
   { path: "/reports", key: "nav.reports", sub: "Geoguide 5", icon: FileSpreadsheet },
   { path: "/datasets", key: "nav.datasets", sub: "Open Datasets", icon: Database },
+  { path: "/ai-edge", key: "nav.aiEdge", sub: "YOLO11 · ONNX Edge", icon: Cpu },
   { path: "/compare", key: "nav.compare", sub: "Longitudinal", icon: GitCompareArrows },
 ];
 

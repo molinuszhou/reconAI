@@ -1,0 +1,24 @@
+services:
+  reconai-edge-agent:
+    build:
+      context: ..
+      dockerfile: edge-runtime/Dockerfile.edge
+    image: reconai/edge-runtime:v2.0
+    container_name: reconai-edge-agent
+    restart: unless-stopped
+    environment:
+      RECON_EDGE_UID: ${RECON_EDGE_UID:-EDGE-JETSON-HKSTP-01}
+      RECON_CLOUD_URL: ${RECON_CLOUD_URL:-http://host.docker.internal:3000}
+      RECON_EDGE_API_KEY: ${RECON_EDGE_API_KEY:-reconai-edge-dev-key-2026}
+    volumes:
+      - ./data:/opt/reconai-edge/data
+      - ../cv-detector-service/weights:/opt/reconai-edge/weights:ro
+    # On NVIDIA Jetson Orin NX / DJI Manifold 3, uncomment:
+    # runtime: nvidia
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]

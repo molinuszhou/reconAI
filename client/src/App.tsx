@@ -23,6 +23,7 @@ const FlightControl = lazy(() => import("./pages/FlightControl"));
 const FieldPilot = lazy(() => import("./pages/FieldPilot"));
 const RapidModeling = lazy(() => import("./pages/RapidModeling"));
 const ProductWebsite = lazy(() => import("./pages/ProductWebsite"));
+const AiEdgeConsole = lazy(() => import("./pages/AiEdgeConsole"));
 
 function PageLoader() {
   return (
@@ -50,6 +51,7 @@ function Router() {
         <Route path="/reports" component={Reports} />
         <Route path="/datasets" component={Datasets} />
         <Route path="/compare" component={Compare} />
+        <Route path="/ai-edge" component={AiEdgeConsole} />
         <Route path="/404" component={NotFound} />
         <Route component={NotFound} />
       </Switch>
