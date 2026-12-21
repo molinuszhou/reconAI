@@ -23,6 +23,20 @@ export interface WebsiteLocaleCopy {
     videoDownload: string;
     metrics: Array<{ value: string; label: string; sub: string }>;
   };
+  trialStrip: {
+    eyebrow: string;
+    title: string;
+    lead: string;
+    parentNote: string;
+    parentLinkLabel: string;
+    items: Array<{
+      code: string;
+      title: string;
+      desc: string;
+      cta: string;
+      route: string;
+    }>;
+  };
   pain: {
     eyebrow: string;
     title: string;
@@ -141,7 +155,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
       bookPilot: "預約香港試點",
     },
     hero: {
-      badge: "香港土力工程處 Geoguide 5 對標 · 大疆行業無人機智能平台",
+      badge: "HKSTP 培育計劃入選企業 (Incubatee) · Geoguide 5 對標大疆無人機平台",
       titleLine1: "香港斜坡排水系統",
       titleHighlight: "無人機智能巡檢與養護平台",
       subtitle:
@@ -156,6 +170,43 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
         { value: "5 類", label: "表面可見排水缺陷", sub: "淤積 / 植被 / 雜物 / 開裂 / 泄水孔堵塞" },
         { value: "±2 cm", label: "SatRef 厘米級複飛", sub: "沿斜坡法向自動生成大疆 WPML 航線" },
         { value: "SHA-256", label: "附錄 B 簽章留痕", sub: "繁 / 英 / 簡三語 PDF 與完整審計日誌" },
+      ],
+    },
+    trialStrip: {
+      eyebrow: "INTERACTIVE PRODUCT PORTAL · 即開即用產品試跑入口",
+      title: "不同於企業介紹官網，這裏是 Recon AI 在線互動與實測中心",
+      lead: "可直接點選以下四個核心工程模組體驗實景三維航線、YOLO11 ONNX 實時檢測與 Geoguide 5 附錄 B 三語簽章樣本。",
+      parentNote: "母公司企業資質與其他產品線，請瀏覽：",
+      parentLinkLabel: "佳悅亞太有限公司官網 (www.joyelleasia.com)",
+      items: [
+        {
+          code: "TRY-01",
+          title: "YOLO11 ONNX 缺陷檢測沙箱",
+          desc: "上傳斜坡照片實測 FP32 / INT8 端側推理延遲、負樣本抑製與可視化檢測框。",
+          cta: "進入檢測沙箱",
+          route: "/ai-edge",
+        },
+        {
+          code: "TRY-02",
+          title: "CesiumJS 三維矢量與航線",
+          desc: "疊加香港地政總署開放底圖，自動識別水渠矢量並生成大疆 WPML 航線。",
+          cta: "體驗三維飛控",
+          route: "/flight-control",
+        },
+        {
+          code: "TRY-03",
+          title: "零底模快速實景三維重建",
+          desc: "首次勘察無 3D 模型時，一鍵規劃五向傾斜航線並發佈 OGC 3D Tiles。",
+          cta: "進入快速建模",
+          route: "/modeling",
+        },
+        {
+          code: "TRY-04",
+          title: "附錄 B 三語簽章報告樣本",
+          desc: "查看可視缺陷與 Not Observable 盲區分離結構，以及 SHA-256 簽核存證。",
+          cta: "預覽合規報告",
+          route: "/reports",
+        },
       ],
     },
     pain: {
@@ -179,7 +230,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
         {
           topic: "缺陷篩查與不可觀察記錄",
           oldWay: "依賴肉眼現場手寫勾選，易遺漏細微裂縫且鮮少系統記錄盲區位置。",
-          reconWay: "YOLOE-11s + 多模態大模型兩階段篩查，自動標註證據框並顯式記錄 Not Observable 盲區。",
+          reconWay: "自研定制 YOLO11n ONNX（FP32/INT8 端側加速）+ 多模態大模型兩階段篩查（兼容 YOLOE 開放詞表回退），顯式記錄 Not Observable 盲區。",
         },
         {
           topic: "多期變化與審計合規",
@@ -227,7 +278,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
           badge: "03 · 人機協同複核",
           title: "PDPO 自動脫敏與兩階段視覺 AI 複核台",
           summary:
-            "航拍影像上傳後即時執行香港《個人資料（私隱）條例》人臉與車牌脫敏，並通過 YOLOE-11s 初檢 + 視覺大模型語義複核交付結構化證據。",
+            "航拍影像上傳後即時執行香港《個人資料（私隱）條例》人臉與車牌脫敏，並通過自研 YOLO11n ONNX（FP32/INT8）初檢 + 多模態視覺大模型語義複核（兼容 YOLOE 回退）交付結構化證據。",
           bullets: [
             "每項發現附帶精確邊界框、排水構件歸屬、證據描述與局限提示",
             "工程師可一鍵確認、修正分類、標記誤報或升級至 RGE 跟進",
@@ -283,7 +334,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
     defects: {
       eyebrow: "TWO-STAGE VISION AI · 五大表面可見缺陷",
       title: "專注表面可見排水特徵，透明可控的兩階段視覺 AI",
-      lead: "第一階段採用輕量級實時目標檢測（YOLOE-11s）高速定位候選區域，第二階段結合多模態視覺大模型進行語義描述與局限性核查，確保輸出可追溯、可複核。",
+      lead: "第一階段採用自研定制 YOLO11n ONNX（FP32/INT8 端側加速，兼容 YOLOE 開放詞表回退）高速定位候選區域，第二階段結合多模態視覺大模型進行語義描述與局限性核查，確保輸出可追溯、可複核。",
       stageTitle: "兩階段檢測與語義複核管線",
       stageBody:
         "支持自動剔除高反光與運動模糊廢片，對每張航片自動執行香港 PDPO 隱私打碼，並將所有不可見遮蔽區域顯式標記為 Not Observable，絕不憑空猜測內部結構狀況。",
@@ -341,10 +392,10 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
         },
         {
           id: "format2_edge",
-          tag: "形態二 · 研發演進",
-          status: "接口預留",
+          tag: "形態二 · 台架已驗證",
+          status: "Edge Runtime 已驗證",
           title: "機載邊緣計算實時篩查",
-          hardware: "DJI Manifold / PSDK 邊緣算力模組",
+          hardware: "Recon Edge-Box / DJI Manifold 3 / ONNX INT8",
           desc: "在無人機端實時執行輕量級視覺篩查，飛行中即時提示疑似堵塞點位並自動觸發近距離加密補拍。",
         },
         {
@@ -406,7 +457,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
       title: "預約香港斜坡免費試點演示",
       lead: "我們正與香港物業管理公司、業主立案法團、工程顧問及註冊岩土工程師團隊展開實地試點。提交表單後，團隊將於 1 個工作日內與您聯繫確認斜坡編號與空域條件。",
       companyName: "佳悅亞太有限公司",
-      companySub: "Recon AI 項目研發主體 · 香港科技園培育計劃申請團隊",
+      companySub: "Recon AI 項目研發主體 · 香港科技園培育計劃入選企業 (HKSTP Incubatee)",
       contactPerson: "項目聯絡人：周妙林",
       stepsTitle: "三步開啟香港實地試點",
       steps: [
@@ -490,7 +541,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
       bookPilot: "Book HK Pilot",
     },
     hero: {
-      badge: "Aligned with HK GEO Geoguide 5 · Built for DJI Enterprise Drones",
+      badge: "HKSTP Incubatee · Aligned with HK GEO Geoguide 5 · DJI Enterprise Ready",
       titleLine1: "Intelligent Slope Drainage",
       titleHighlight: "Drone Inspection & Maintenance Platform",
       subtitle:
@@ -506,6 +557,43 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
         { value: "5 Classes", label: "Visible Drainage Defects", sub: "Siltation · Vegetation · Debris · Cracks · Weepholes" },
         { value: "±2 cm", label: "SatRef RTK Repeatability", sub: "Normal-offset DJI WPML flight paths" },
         { value: "SHA-256", label: "Sealed Appendix B PDF", sub: "Trilingual zh-HK / EN / zh-CN + audit trail" },
+      ],
+    },
+    trialStrip: {
+      eyebrow: "INTERACTIVE PRODUCT PORTAL · HANDS-ON TRIAL",
+      title: "Built as a Live Engineering Sandbox — Distinct from Our Corporate Site",
+      lead: "Jump directly into four live modules to test custom YOLO11 ONNX detection, CesiumJS 3D slope routing, rapid 3D reconstruction, and Geoguide 5 Appendix B reporting.",
+      parentNote: "For corporate overview & other product lines, visit:",
+      parentLinkLabel: "Joyelle Asia Corporate Site (www.joyelleasia.com)",
+      items: [
+        {
+          code: "TRY-01",
+          title: "YOLO11 ONNX Detection Sandbox",
+          desc: "Upload slope photos to benchmark FP32 / INT8 latency, negative suppression & bounding boxes.",
+          cta: "Open AI Sandbox",
+          route: "/ai-edge",
+        },
+        {
+          code: "TRY-02",
+          title: "CesiumJS 3D Vector & Routing",
+          desc: "Overlay HK LandsD open imagery, extract 3D drainage vectors & generate DJI WPML missions.",
+          cta: "Launch 3D Control",
+          route: "/flight-control",
+        },
+        {
+          code: "TRY-03",
+          title: "Zero-Baseline Rapid 3D Modeling",
+          desc: "Plan 5-direction oblique flights and publish OGC 3D Tiles 1.1 on first-time slope visits.",
+          cta: "Open 3D Modeling",
+          route: "/modeling",
+        },
+        {
+          code: "TRY-04",
+          title: "Sealed Appendix B Sample Reports",
+          desc: "Inspect observable vs. Not Observable separation and SHA-256 cryptographic sign-off.",
+          cta: "Preview Reports",
+          route: "/reports",
+        },
       ],
     },
     pain: {
@@ -529,7 +617,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
         {
           topic: "Defect Triage & Blind Spots",
           oldWay: "Manual checklists miss fine cracks and rarely document occluded or unreachable zones.",
-          reconWay: "YOLOE-11s + VLM two-stage triage outputs bounding boxes and explicit 'Not Observable' flags.",
+          reconWay: "Custom YOLO11n ONNX (FP32/INT8 edge runtime) + VLM two-stage triage (with YOLOE open-vocab fallback) and explicit 'Not Observable' flags.",
         },
         {
           topic: "Longitudinal Audit & Reporting",
@@ -577,7 +665,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
           badge: "03 · Human-in-the-Loop",
           title: "Auto PDPO Redaction & Two-Stage AI Workbench",
           summary:
-            "Uploaded imagery automatically undergoes HK PDPO face & license-plate redaction before YOLOE-11s screening and VLM semantic verification.",
+            "Uploaded imagery automatically undergoes HK PDPO face & license-plate redaction before custom YOLO11n ONNX (FP32/INT8) screening and VLM semantic verification (with YOLOE open-vocab fallback).",
           bullets: [
             "Structured evidence cards with bounding boxes, drainage elements & explicit limitations",
             "Engineers confirm, reclassify, reject false positives, or escalate to RGE in one click",
@@ -633,7 +721,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
     defects: {
       eyebrow: "TWO-STAGE VISION AI · 5 VISIBLE DRAINAGE CATEGORIES",
       title: "Focused on Externally Visible Drainage Conditions with Transparent Evidence",
-      lead: "Stage 1 applies lightweight real-time object detection (YOLOE-11s) to locate candidate regions; Stage 2 invokes multimodal VLM reasoning to generate verifiable engineering descriptions and explicit observability limits.",
+      lead: "Stage 1 runs custom YOLO11n ONNX (FP32/INT8 edge-accelerated, with YOLOE open-vocab fallback) to locate candidate regions; Stage 2 invokes multimodal VLM reasoning for verifiable engineering descriptions and explicit observability limits.",
       stageTitle: "Two-Stage Screening & Semantic Verification Pipeline",
       stageBody:
         "Automatically flags motion blur and glare, executes HK PDPO face/plate redaction on ingestion, and explicitly logs occluded zones as Not Observable — never fabricating subsurface claims.",
@@ -691,10 +779,10 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
         },
         {
           id: "format2_edge",
-          tag: "Format 2 · R&D Phase",
-          status: "API Ready",
+          tag: "Format 2 · Bench Verified",
+          status: "Edge Runtime Verified",
           title: "Airborne Edge AI Screening",
-          hardware: "DJI Manifold / PSDK Edge Compute",
+          hardware: "Recon Edge-Box / DJI Manifold 3 / ONNX INT8",
           desc: "On-drone lightweight detection highlights suspected blockages live mid-flight and triggers automated close-up recapture waypoints.",
         },
         {
@@ -756,7 +844,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
       title: "Book a Free Hong Kong Slope Pilot Demonstration",
       lead: "We are partnering with Hong Kong property managers, owners' corporations, engineering consultancies, and RGE practices for on-site pilots. Submit your details and our team will respond within 1 business day.",
       companyName: "佳悦亚太有限公司",
-      companySub: "Recon AI Project Entity · HKSTP Incubation Programme Applicant",
+      companySub: "Recon AI Project Entity · HKSTP Incubatee",
       contactPerson: "Project Contact: Zhou Miaolin",
       stepsTitle: "3 Steps to Launch Your HK Pilot",
       steps: [
@@ -841,7 +929,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
       bookPilot: "预约香港试点",
     },
     hero: {
-      badge: "对标香港土力工程处 Geoguide 5 · 大疆行业无人机智能平台",
+      badge: "香港科技园培育企业 (HKSTP Incubatee) · Geoguide 5 对标大疆无人机平台",
       titleLine1: "香港斜坡排水系统",
       titleHighlight: "无人机智能巡检与养护平台",
       subtitle:
@@ -856,6 +944,43 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
         { value: "5 类", label: "表面可见排水缺陷", sub: "淤积 / 植被 / 杂物 / 开裂 / 泄水孔堵塞" },
         { value: "±2 cm", label: "SatRef 厘米级复飞", sub: "沿斜坡法向自动生成大疆 WPML 航线" },
         { value: "SHA-256", label: "附录 B 签章留痕", sub: "繁 / 英 / 简三语 PDF 与完整审计日志" },
+      ],
+    },
+    trialStrip: {
+      eyebrow: "INTERACTIVE PRODUCT PORTAL · 即开即用产品试跑入口",
+      title: "不同于企业介绍官网，这里是 Recon AI 在线互动与实测中心",
+      lead: "可直接点选以下四个核心工程模块体验实景三维航线、YOLO11 ONNX 实时检测与 Geoguide 5 附录 B 三语签章样本。",
+      parentNote: "母公司企业资质与其他产品线，请访问：",
+      parentLinkLabel: "佳悦亚太有限公司官网 (www.joyelleasia.com)",
+      items: [
+        {
+          code: "TRY-01",
+          title: "YOLO11 ONNX 缺陷检测沙箱",
+          desc: "上传斜坡照片实测 FP32 / INT8 端侧推理延迟、负样本抑制与可视化检测框。",
+          cta: "进入检测沙箱",
+          route: "/ai-edge",
+        },
+        {
+          code: "TRY-02",
+          title: "CesiumJS 三维矢量与航线",
+          desc: "叠加香港地政总署开放底图，自动识别水渠矢量并生成大疆 WPML 航线。",
+          cta: "体验三维飞控",
+          route: "/flight-control",
+        },
+        {
+          code: "TRY-03",
+          title: "零底模快速实景三维重建",
+          desc: "首次勘察无 3D 模型时，一键规划五向倾斜航线并发布 OGC 3D Tiles。",
+          cta: "进入快速建模",
+          route: "/modeling",
+        },
+        {
+          code: "TRY-04",
+          title: "附录 B 三语签章报告样本",
+          desc: "查看可视缺陷与 Not Observable 盲区分离结构，以及 SHA-256 签核存证。",
+          cta: "预览合规报告",
+          route: "/reports",
+        },
       ],
     },
     pain: {
@@ -879,7 +1004,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
         {
           topic: "缺陷筛查与不可观察记录",
           oldWay: "依赖肉眼现场手写勾选，易遗漏细微裂缝且鲜少系统记录盲区位置。",
-          reconWay: "YOLOE-11s + 多模态大模型两阶段筛查，自动标注证据框并显式记录 Not Observable 盲区。",
+          reconWay: "自研定制 YOLO11n ONNX（FP32/INT8 端侧加速）+ 多模态大模型两阶段筛查（兼容 YOLOE 开放词表回退），显式记录 Not Observable 盲区。",
         },
         {
           topic: "多期变化与审计合规",
@@ -927,7 +1052,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
           badge: "03 · 人机协同复核",
           title: "PDPO 自动脱敏与两阶段视觉 AI 复核台",
           summary:
-            "航拍影像上传后即时执行香港《个人资料（私隐）条例》人脸与车牌脱敏，并通过 YOLOE-11s 初检 + 视觉大模型语义复核交付结构化证据。",
+            "航拍影像上传后即时执行香港《个人资料（私隐）条例》人脸与车牌脱敏，并通过自研 YOLO11n ONNX（FP32/INT8）初检 + 多模态视觉大模型语义复核（兼容 YOLOE 回退）交付结构化证据。",
           bullets: [
             "每项发现附带精确边界框、排水构件归属、证据描述与局限提示",
             "工程师可一键确认、修正分类、标记误报或升级至 RGE 跟进",
@@ -983,7 +1108,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
     defects: {
       eyebrow: "TWO-STAGE VISION AI · 五大表面可见缺陷",
       title: "专注表面可见排水特征，透明可控的两阶段视觉 AI",
-      lead: "第一阶段采用轻量级实时目标检测（YOLOE-11s）高速定位候选区域，第二阶段结合多模态视觉大模型进行语义描述与局限性核查，确保输出可追溯、可复核。",
+      lead: "第一阶段采用自研定制 YOLO11n ONNX（FP32/INT8 端侧加速，兼容 YOLOE 开放词表回退）高速定位候选区域，第二阶段结合多模态视觉大模型进行语义描述与局限性核查，确保输出可追溯、可复核。",
       stageTitle: "两阶段检测与语义复核管线",
       stageBody:
         "支持自动剔除高反光与运动模糊废片，对每张航片自动执行香港 PDPO 隐私打码，并将所有不可见遮蔽区域显式标记为 Not Observable，绝不凭空猜测内部结构状况。",
@@ -1041,10 +1166,10 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
         },
         {
           id: "format2_edge",
-          tag: "形态二 · 研发演进",
-          status: "接口预留",
+          tag: "形态二 · 台架已验证",
+          status: "Edge Runtime 已验证",
           title: "机载边缘计算实时筛查",
-          hardware: "DJI Manifold / PSDK 边缘算力模块",
+          hardware: "Recon Edge-Box / DJI Manifold 3 / ONNX INT8",
           desc: "在无人机端实时执行轻量级视觉筛查，飞行中即时提示疑似堵塞点位并自动触发近距离加密补拍。",
         },
         {
@@ -1106,7 +1231,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
       title: "预约香港斜坡免费试点演示",
       lead: "我们正与香港物业管理公司、业主立案法团、工程顾问及注册岩土工程师团队展开实地试点。提交表单后，团队将于 1 个工作日内与您联系确认斜坡编号与空域条件。",
       companyName: "佳悦亚太有限公司",
-      companySub: "Recon AI 项目研发主体 · 香港科技园培育计划申请团队",
+      companySub: "Recon AI 项目研发主体 · 香港科技园培育计划入选企业 (HKSTP Incubatee)",
       contactPerson: "项目联系人：周妙林",
       stepsTitle: "三步开启香港实地试点",
       steps: [
