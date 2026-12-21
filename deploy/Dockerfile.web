@@ -38,8 +38,11 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/drizzle ./drizzle
 COPY --from=builder /app/drizzle.config.ts ./drizzle.config.ts
 COPY --from=builder /app/server/seed-storage ./server/seed-storage
+COPY --from=builder /app/cv-detector-service/weights/model_manifest.json ./cv-detector-service/weights/model_manifest.json
+COPY --from=builder /app/cv-detector-service/artifacts/benchmark_report.json ./cv-detector-service/artifacts/benchmark_report.json
 COPY deploy/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh \
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
+    && chmod +x /usr/local/bin/docker-entrypoint.sh \
     && mkdir -p /data/storage /data/published_models
 
 EXPOSE 3000

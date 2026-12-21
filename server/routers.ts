@@ -25,6 +25,7 @@ import {
   analyzeSlopePointCloud,
   generateSampleSlopePly,
 } from "./services/pointCloudAnalyzer";
+import { sendPilotInquiryEmailNotification } from "./services/emailNotifier";
 import {
   HK_SATREF_STATIONS,
   probeNtripCaster,
@@ -2414,6 +2415,22 @@ export const appRouter = router({
               preferredFormat: input.preferredFormat,
             },
             notes: `官网收到香港试点预约 ${inquiryCode}（${input.organizationName} / ${input.contactName}）`,
+          });
+          void sendPilotInquiryEmailNotification({
+            inquiryCode,
+            organizationName: input.organizationName,
+            organizationType: input.organizationType,
+            contactName: input.contactName,
+            contactTitle: input.contactTitle || null,
+            email: input.email,
+            phone: input.phone,
+            district: input.district,
+            slopeCountRange: input.slopeCountRange,
+            preferredFormat: input.preferredFormat,
+            hasExistingDrone: input.hasExistingDrone,
+            slopeRefs: input.slopeRefs || null,
+            notes: input.notes || null,
+            locale: input.locale,
           });
         }
         return created;

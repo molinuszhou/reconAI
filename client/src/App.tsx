@@ -28,16 +28,36 @@ const AiEdgeConsole = lazy(() => import("./pages/AiEdgeConsole"));
 function PageLoader() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#F4F8FC] text-xs text-[#526275] font-mono">
-      Loading Recon AI Console...
+      Loading Recon AI...
     </div>
   );
+}
+
+const DEFAULT_WEBSITE_HOSTS = new Set(["www.reconaigeo.com", "reconaigeo.com"]);
+
+function isPublicWebsiteHost(): boolean {
+  if (typeof window === "undefined") return false;
+  const host = window.location.hostname.toLowerCase();
+  const envHosts = (import.meta.env.VITE_WEBSITE_HOSTS as string | undefined)
+    ?.split(",")
+    .map(h => h.trim().toLowerCase())
+    .filter(Boolean);
+  if (envHosts && envHosts.length > 0) {
+    return envHosts.includes(host);
+  }
+  return DEFAULT_WEBSITE_HOSTS.has(host);
+}
+
+function RootRoute() {
+  return isPublicWebsiteHost() ? <ProductWebsite /> : <Dashboard />;
 }
 
 function Router() {
   return (
     <Suspense fallback={<PageLoader />}>
       <Switch>
-        <Route path="/" component={Dashboard} />
+        <Route path="/" component={RootRoute} />
+        <Route path="/dashboard" component={Dashboard} />
         <Route path="/website" component={ProductWebsite} />
         <Route path="/product" component={ProductWebsite} />
         <Route path="/slopes" component={Slopes} />

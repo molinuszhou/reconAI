@@ -147,7 +147,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
       subtitle:
         "專為大疆行業級無人機（M4E / M3E / M350 RTK）打造，打通「快速實景三維建模 → 三維矢量自動航線 → 私隱脫敏與兩階段 AI 篩查 → 附錄 B 電子簽章報告」全流程數碼閉環，協助業主、物管與工程顧問安全高效地落實日常維護巡檢（RMI）。",
       primaryCta: "免費預約香港斜坡試點",
-      secondaryCta: "體驗線上 v2.0 系統",
+      secondaryCta: "體驗線上 v1.0 系統",
       videoTitle: "Recon AI 2 分鐘產品功能實景演示",
       videoSubtitle: "涵蓋 3D 快速建模、CesiumJS 飛控、兩階段 AI 檢測與 Geoguide 5 附錄 B 簽章報告",
       videoDownload: "下載 1080p 演示視頻 (MP4)",
@@ -190,7 +190,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
     },
     showcase: {
       eyebrow: "REAL PRODUCT · 真實系統截圖展示",
-      title: "六大核心工程模組，即開即用的 v2.0 生產級平台",
+      title: "六大核心工程模組，即開即用的 v1.0 生產級平台",
       lead: "所有展示均來自 Recon AI 線上運行平台真實截圖。您可以切換下方標籤了解各環節功能，或點擊直接進入對應模組體驗。",
       openModuleCta: "進入該模組線上體驗",
       tabs: [
@@ -333,7 +333,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
         {
           id: "format1_cloud",
           tag: "形態一 · 當前可試點",
-          status: "已上線 (v2.0)",
+          status: "已上線 (v1.0)",
           title: "雲端 SaaS 巡檢管理平台",
           hardware: "DJI Matrice 4E / M3E / M350 RTK",
           desc: "飛手攜帶行業無人機現場執飛，影像自動上傳雲端完成 PDPO 脫敏、兩階段 AI 篩查、人工複核與附錄 B 簽章報告導出。",
@@ -405,9 +405,9 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
       eyebrow: "HONG KONG PILOT PROGRAMME · 立即展開合作",
       title: "預約香港斜坡免費試點演示",
       lead: "我們正與香港物業管理公司、業主立案法團、工程顧問及註冊岩土工程師團隊展開實地試點。提交表單後，團隊將於 1 個工作日內與您聯繫確認斜坡編號與空域條件。",
-      companyName: "傲怡亞洲有限公司（Joyelle Asia Limited）",
+      companyName: "佳悅亞太有限公司",
       companySub: "Recon AI 項目研發主體 · 香港科技園培育計劃申請團隊",
-      contactPerson: "項目聯絡人：周妙林（Zhou Miaolin）",
+      contactPerson: "項目聯絡人：周妙林",
       stepsTitle: "三步開啟香港實地試點",
       steps: [
         {
@@ -472,7 +472,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
     },
     footer: {
       tagline: "香港斜坡排水系統無人機智能巡檢與養護管理平台",
-      copyright: "© 2026 Joyelle Asia Limited（傲怡亞洲有限公司）. All rights reserved.",
+      copyright: "© 2026 佳悅亞太有限公司. All rights reserved.",
       consoleLink: "進入在線控制台",
       fieldPilotLink: "Field Pilot 外業端",
     },
@@ -496,7 +496,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
       subtitle:
         "Purpose-built for Hong Kong man-made slopes and DJI Enterprise fleets (M4E / M3E / M350 RTK). Unifies rapid 3D reality modeling, 3D-vector auto-routing, automatic PDPO privacy redaction, two-stage vision AI triage, and SHA-256 sealed Geoguide 5 Appendix B reporting.",
       primaryCta: "Book a Free HK Slope Pilot",
-      secondaryCta: "Explore Live v2.0 Console",
+      secondaryCta: "Explore Live v1.0 Console",
       videoTitle: "Recon AI — 2-Minute Product Walkthrough Video",
       videoSubtitle:
         "Real UI showcase: Rapid 3D Modeling, CesiumJS 3D Flight Control, Two-Stage AI Review & Sealed Appendix B PDF",
@@ -540,8 +540,8 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
     },
     showcase: {
       eyebrow: "REAL PRODUCT · LIVE PLATFORM SCREENSHOTS",
-      title: "Six Production Engineering Modules Ready in v2.0",
-      lead: "Every visual below is captured directly from the live Recon AI v2.0 platform. Switch tabs to inspect each module or launch it directly in the console.",
+      title: "Six Production Engineering Modules Ready in v1.0",
+      lead: "Every visual below is captured directly from the live Recon AI v1.0 platform. Switch tabs to inspect each module or launch it directly in the console.",
       openModuleCta: "Launch Live Module",
       tabs: [
         {
@@ -683,7 +683,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
         {
           id: "format1_cloud",
           tag: "Format 1 · Pilot Ready",
-          status: "Live (v2.0)",
+          status: "Live (v1.0)",
           title: "Cloud SaaS Inspection Platform",
           hardware: "DJI Matrice 4E / M3E / M350 RTK",
           desc: "Field pilots capture slope imagery with DJI Enterprise drones; the cloud platform runs PDPO redaction, two-stage AI triage, RGE review, and Appendix B PDF export.",
@@ -755,7 +755,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
       eyebrow: "HONG KONG PILOT PROGRAMME · PARTNER WITH US",
       title: "Book a Free Hong Kong Slope Pilot Demonstration",
       lead: "We are partnering with Hong Kong property managers, owners' corporations, engineering consultancies, and RGE practices for on-site pilots. Submit your details and our team will respond within 1 business day.",
-      companyName: "Joyelle Asia Limited",
+      companyName: "佳悦亚太有限公司",
       companySub: "Recon AI Project Entity · HKSTP Incubation Programme Applicant",
       contactPerson: "Project Contact: Zhou Miaolin",
       stepsTitle: "3 Steps to Launch Your HK Pilot",
@@ -823,7 +823,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
     },
     footer: {
       tagline: "Hong Kong Intelligent Slope Drainage Drone Inspection & Maintenance Platform",
-      copyright: "© 2026 Joyelle Asia Limited. All rights reserved.",
+      copyright: "© 2026 Recon AI · 佳悦亚太有限公司. All rights reserved.",
       consoleLink: "Open Live Console",
       fieldPilotLink: "Field Pilot PWA",
     },
@@ -847,7 +847,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
       subtitle:
         "专为大疆行业级无人机（M4E / M3E / M350 RTK）打造，打通「快速实景三维建模 → 三维矢量自动航线 → 隐私脱敏与两阶段 AI 筛查 → 附录 B 电子签章报告」全流程数字闭环，协助业主、物管与工程顾问安全高效地落实日常维护巡检（RMI）。",
       primaryCta: "免费预约香港斜坡试点",
-      secondaryCta: "体验在线 v2.0 系统",
+      secondaryCta: "体验在线 v1.0 系统",
       videoTitle: "Recon AI 2 分钟产品功能实景演示",
       videoSubtitle: "涵盖 3D 快速建模、CesiumJS 飞控、两阶段 AI 检测与 Geoguide 5 附录 B 签章报告",
       videoDownload: "下载 1080p 演示视频 (MP4)",
@@ -890,7 +890,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
     },
     showcase: {
       eyebrow: "REAL PRODUCT · 真实系统截图展示",
-      title: "六大核心工程模块，即开即用的 v2.0 生产级平台",
+      title: "六大核心工程模块，即开即用的 v1.0 生产级平台",
       lead: "所有展示均来自 Recon AI 在线运行平台真实截图。您可以切换下方标签了解各环节功能，或点击直接进入对应模块体验。",
       openModuleCta: "进入该模块在线体验",
       tabs: [
@@ -1033,7 +1033,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
         {
           id: "format1_cloud",
           tag: "形态一 · 当前可试点",
-          status: "已上线 (v2.0)",
+          status: "已上线 (v1.0)",
           title: "云端 SaaS 巡检管理平台",
           hardware: "DJI Matrice 4E / M3E / M350 RTK",
           desc: "飞手携带行业无人机现场执飞，影像自动上传云端完成 PDPO 脱敏、两阶段 AI 筛查、人工复核与附录 B 签章报告导出。",
@@ -1105,9 +1105,9 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
       eyebrow: "HONG KONG PILOT PROGRAMME · 立即展开合作",
       title: "预约香港斜坡免费试点演示",
       lead: "我们正与香港物业管理公司、业主立案法团、工程顾问及注册岩土工程师团队展开实地试点。提交表单后，团队将于 1 个工作日内与您联系确认斜坡编号与空域条件。",
-      companyName: "傲怡亚洲有限公司（Joyelle Asia Limited）",
+      companyName: "佳悦亚太有限公司",
       companySub: "Recon AI 项目研发主体 · 香港科技园培育计划申请团队",
-      contactPerson: "项目联系人：周妙林（Zhou Miaolin）",
+      contactPerson: "项目联系人：周妙林",
       stepsTitle: "三步开启香港实地试点",
       steps: [
         {
@@ -1172,7 +1172,7 @@ export const WEBSITE_COPY: Record<LocaleCode, WebsiteLocaleCopy> = {
     },
     footer: {
       tagline: "香港斜坡排水系统无人机智能巡检与养护管理平台",
-      copyright: "© 2026 Joyelle Asia Limited（傲怡亚洲有限公司）. All rights reserved.",
+      copyright: "© 2026 佳悦亚太有限公司. All rights reserved.",
       consoleLink: "进入在线控制台",
       fieldPilotLink: "Field Pilot 外业端",
     },

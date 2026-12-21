@@ -26,6 +26,30 @@ import {
 
 const LOGO_DARK = "/brand/reconai-horizontal-dark.png";
 const DEMO_VIDEO_URL = "/manus-storage/public/ReconAI_Product_Demo_2min_web_82960655.mp4";
+const DEFAULT_WEB3FORMS_KEY = "0f058306-b4dc-4fc3-8a00-0a19944f6767";
+
+function getWeb3FormsKey(): string {
+  const cfg = (window as unknown as { __MANUS_CONFIG__?: { web3formsAccessKey?: string } })
+    .__MANUS_CONFIG__;
+  return (cfg?.web3formsAccessKey ?? DEFAULT_WEB3FORMS_KEY).trim();
+}
+
+const ORG_TYPE_LABELS: Record<string, string> = {
+  property_management: "物业管理 / 屋苑管理",
+  engineering_consultant: "工程顾问公司",
+  rge_firm: "注册岩土工程师 (RGE) 事务所",
+  contractor: "斜坡维修承建商",
+  government_ngo: "政府部门 / 公营机构",
+  investor_partner: "投资机构 / 合作伙伴",
+  other: "其他机构",
+};
+
+const FORMAT_LABELS: Record<string, string> = {
+  format1_cloud: "形态一：云端 SaaS 巡检管理平台",
+  format2_edge: "形态二：Edge 边缘巡检盒子",
+  format3_dock: "形态三：机场无人值守全自动巡检",
+  format4_mobile: "形态四：Recon Field Pilot 移动端",
+};
 
 export default function ProductWebsite() {
   const { locale, setLocale } = useI18n();
@@ -65,11 +89,61 @@ export default function ProductWebsite() {
   );
 
   const submitMutation = trpc.inquiries.submit.useMutation({
-    onSuccess: data => {
+    onSuccess: (data, variables) => {
       if (data?.inquiryCode) {
         setSubmittedCode(data.inquiryCode);
         toast.success(`${copy.booking.successTitle} (${data.inquiryCode})`);
         inquiriesQuery.refetch();
+
+        const accessKey = getWeb3FormsKey();
+        if (accessKey) {
+          const orgTypeLabel =
+            ORG_TYPE_LABELS[variables.organizationType] ?? variables.organizationType;
+          const fmtKey = variables.preferredFormat ?? "format1_cloud";
+          const formatLabel = FORMAT_LABELS[fmtKey] ?? fmtKey;
+          const detailLines = [
+            `预约编号：${data.inquiryCode}`,
+            `机构名称：${variables.organizationName}（${orgTypeLabel}）`,
+            `联系人：${variables.contactName}${variables.contactTitle ? `（${variables.contactTitle}）` : ""}`,
+            `联系邮箱：${variables.email}`,
+            `联系电话：${variables.phone}`,
+            `斜坡分区：${variables.district}`,
+            `斜坡规模：${variables.slopeCountRange}`,
+            `意向产品形态：${formatLabel}`,
+            `已有大疆无人机/飞手：${variables.hasExistingDrone ? "是" : "否"}`,
+            variables.slopeRefs ? `目标斜坡编号：${variables.slopeRefs}` : null,
+            variables.notes ? `补充说明：${variables.notes}` : null,
+            `提交语言：${variables.locale}`,
+            `来源页面：${window.location.href}`,
+          ].filter((line): line is string => line !== null);
+
+          const fd = new FormData();
+          fd.append("access_key", accessKey);
+          fd.append(
+            "subject",
+            `[Recon AI 试点预约] ${variables.organizationName} - ${variables.contactName} (${data.inquiryCode})`
+          );
+          fd.append("from_name", "Recon AI 官网预约系统");
+          fd.append("replyto", variables.email);
+          fd.append("name", variables.contactName);
+          fd.append("email", variables.email);
+          fd.append("phone", variables.phone);
+          fd.append("message", detailLines.join("\n"));
+
+          void fetch("https://api.web3forms.com/submit", {
+            method: "POST",
+            body: fd,
+          })
+            .then(async res => {
+              const body = await res.json().catch(() => null);
+              if (!res.ok || !body?.success) {
+                console.warn("[Web3Forms] Notification response:", res.status, body);
+              }
+            })
+            .catch(err => {
+              console.warn("[Web3Forms] Notification skipped:", err);
+            });
+        }
       }
     },
     onError: err => {
@@ -176,7 +250,7 @@ export default function ProductWebsite() {
             </div>
 
             <Link
-              href="/"
+              href="/dashboard"
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#1E3A63] bg-[#102342] hover:bg-[#16305A] text-slate-100 text-xs font-medium transition-colors"
             >
               <Radar className="w-3.5 h-3.5 text-[#38BDF8]" />
@@ -233,7 +307,7 @@ export default function ProductWebsite() {
                   <span>{copy.hero.primaryCta}</span>
                 </a>
                 <Link
-                  href="/"
+                  href="/dashboard"
                   className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-[#102342] hover:bg-[#16305A] border border-[#244474] text-white font-medium text-sm transition-colors"
                 >
                   <span>{copy.hero.secondaryCta}</span>
@@ -407,7 +481,7 @@ export default function ProductWebsite() {
           <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             <div className="lg:col-span-7 rounded-xl overflow-hidden bg-[#081224] border border-[#1D3860] shadow-xl flex flex-col">
               <div className="px-4 py-2.5 bg-[#0D1C34] border-b border-[#1A3154] flex items-center justify-between text-[11px] font-mono text-slate-300">
-                <span>Recon AI v2.0 · {activeTab.route}</span>
+                <span>Recon AI v1.0 · {activeTab.route}</span>
                 <span className="text-[#38BDF8]">LIVE SCREENSHOT</span>
               </div>
               <div className="flex-1 bg-[#0A162B] p-2 sm:p-3 flex items-center justify-center">
@@ -667,10 +741,6 @@ export default function ProductWebsite() {
                     </a>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Phone className="w-3.5 h-3.5 text-[#38BDF8]" />
-                    <span>+852 5779 6652</span>
-                  </div>
-                  <div className="flex items-center gap-2">
                     <MapPin className="w-3.5 h-3.5 text-[#38BDF8]" />
                     <span>Hong Kong SAR · HKSTP Incubation Applicant</span>
                   </div>
@@ -745,7 +815,7 @@ export default function ProductWebsite() {
                         {copy.booking.submitAnother}
                       </button>
                       <Link
-                        href="/"
+                        href="/dashboard"
                         className="px-4 py-2 rounded-lg bg-[#0382F9] hover:bg-[#026BD6] text-xs font-semibold text-white"
                       >
                         {copy.nav.openConsole}
@@ -970,7 +1040,7 @@ export default function ProductWebsite() {
             <p className="text-[11px] text-slate-500">{copy.footer.copyright}</p>
           </div>
           <div className="flex flex-wrap items-center gap-4 text-xs">
-            <Link href="/" className="text-[#38BDF8] hover:text-white transition-colors">
+            <Link href="/dashboard" className="text-[#38BDF8] hover:text-white transition-colors">
               {copy.footer.consoleLink}
             </Link>
             <Link

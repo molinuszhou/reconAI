@@ -30,7 +30,7 @@ import {
 const LOGO_HORIZONTAL_DARK = "/brand/reconai-horizontal-dark.png";
 
 const NAV_ITEMS = [
-  { path: "/", key: "nav.dashboard", sub: "Portfolio", icon: LayoutDashboard },
+  { path: "/dashboard", key: "nav.dashboard", sub: "Portfolio", icon: LayoutDashboard },
   { path: "/slopes", key: "nav.slopes", sub: "CEDD Register", icon: Mountain },
   { path: "/modeling", key: "nav.modeling", sub: "Rapid 3D · Tiles", icon: Box },
   { path: "/flight-control", key: "nav.flightControl", sub: "Cesium 3D · Pilot", icon: Radar },
@@ -103,7 +103,7 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
   });
 
   const isActive = (path: string) => {
-    if (path === "/") return location === "/";
+    if (path === "/dashboard") return location === "/" || location === "/dashboard";
     return location === path || location.startsWith(`${path}/`);
   };
 
@@ -124,7 +124,7 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
             className="h-11 w-auto max-w-[188px] object-contain"
           />
           <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#0382F9]/20 text-[#38BDF8] border border-[#0382F9]/40 shrink-0">
-            v2.0
+            v1.0
           </span>
         </div>
 

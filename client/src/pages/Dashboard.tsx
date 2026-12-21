@@ -41,8 +41,8 @@ export default function Dashboard() {
   return (
     <AppShell
       title="香港智慧边坡排水巡检总览"
-      subtitle="Recon AI MVP v1.5 · 面向大疆行业机与香港 Geoguide 5 日常维护视觉巡检工作流"
-      badge="MVP v1.5 · 形态一纯云端首发"
+      subtitle="Recon AI v1.0 · 面向大疆行业机与香港 Geoguide 5 日常维护视觉巡检工作流"
+      badge="v1.0 · 形态一纯云端首发"
       actions={
         <>
           <Link
@@ -138,7 +138,7 @@ export default function Dashboard() {
                     五类可见排水缺陷与不可观测分布
                   </h2>
                   <p className="text-[11px] text-[#526275]">
-                    严格限定 MVP v1.5 外部可见 5 类 + Not Observable 诚实边界
+                    严格限定 v1.0 外部可见 5 类 + Not Observable 诚实边界
                   </p>
                 </div>
                 <span className="font-mono text-xs font-semibold text-[#081224] tabular-nums">

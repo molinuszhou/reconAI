@@ -1,0 +1,20 @@
+# ==============================================================================
+# Recon AI v2.0 — Isolated Cloudflare Tunnel Overlay
+# ==============================================================================
+# Runs cloudflared strictly inside the Docker bridge network (no host network),
+# forwarding public HTTPS traffic (e.g. www.reconaigeo.com) ONLY to http://caddy:80.
+#
+# Usage on 192.168.0.57:
+#   1. Add CLOUDFLARE_TUNNEL_TOKEN=<your_token> to /home/molinus/reconai/.env
+#   2. docker compose -f docker-compose.aws.yml -f docker-compose.lan.yml -f docker-compose.cloudflare.yml --profile local-db up -d cloudflared
+# ==============================================================================
+
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN in .env}
+    depends_on:
+      - caddy

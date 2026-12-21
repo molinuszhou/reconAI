@@ -501,7 +501,7 @@ export default function Datasets() {
             <div className="px-4 py-3 border-b border-[#D8E4F2] bg-[#FAFBFD] flex items-center gap-2">
               <BookOpen className="w-4 h-4 text-[#0382F9]" />
               <h2 className="text-sm font-semibold text-[#081224]">
-                RGE 协同标注规范与 MVP v1.5 诚实观测边界（严格五类 + Not Observable）
+                RGE 协同标注规范与 v1.0 诚实观测边界（严格五类 + Not Observable）
               </h2>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 p-4 text-xs">

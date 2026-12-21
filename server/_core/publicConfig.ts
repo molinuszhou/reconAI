@@ -5,6 +5,8 @@ export function publicPlatformConfig(env: NodeJS.ProcessEnv = process.env) {
     oauthPortalUrl: env.MANUS_OAUTH_PORTAL_URL ?? "",
     apiUrl: env.MANUS_API_URL ?? "",
     apiBrowserKey: env.MANUS_API_BROWSER_KEY ?? "",
+    web3formsAccessKey:
+      env.WEB3FORMS_ACCESS_KEY ?? "0f058306-b4dc-4fc3-8a00-0a19944f6767",
   };
 }
 

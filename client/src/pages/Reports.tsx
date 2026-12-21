@@ -174,7 +174,7 @@ export default function Reports() {
                     className="h-9 w-auto object-contain"
                   />
                   <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-[#E8F4FF] text-[#0284C7] border border-[#0284C7]/20 font-semibold uppercase tracking-wider">
-                    MVP v1.5 · GEOGUIDE 5 APPENDIX B DRAFT
+                    v1.0 · GEOGUIDE 5 APPENDIX B DRAFT
                   </span>
                 </div>
                 <h2 className="text-xl font-bold text-[#081224] mt-1">

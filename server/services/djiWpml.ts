@@ -281,7 +281,7 @@ export function buildDjiWpmlXml(params: {
   const templateKml = `<?xml version="1.0" encoding="UTF-8"?>
 <kml xmlns="http://www.opengis.net/kml/2.2" xmlns:wpml="http://www.dji.com/wpmz/1.0.2">
   <Document>
-    <wpml:author>Recon AI MVP v1.5 (Joyelle Asia Limited)</wpml:author>
+    <wpml:author>Recon AI v2.0 (佳悦亚太有限公司)</wpml:author>
     <wpml:createTime>${nowMs}</wpml:createTime>
     <wpml:updateTime>${nowMs}</wpml:updateTime>
 ${missionConfigXml}

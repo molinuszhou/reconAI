@@ -39,10 +39,14 @@ services:
     environment:
       CV_DETECTOR_PORT: "8100"
       PUBLISHED_MODELS_DIR: /data/published_models
+      RECON_CV_ENGINE: ${RECON_CV_ENGINE:-yolo11_onnx_fp32}
       YOLO_WEIGHTS_PATH: /app/weights/recon_drainage_yolo11.pt
+      YOLO_ONNX_FP32_PATH: /app/weights/recon_drainage_yolo11_fp32.onnx
+      YOLO_ONNX_INT8_PATH: /app/weights/recon_drainage_yolo11_int8.onnx
       YOLOE11_WEIGHTS_PATH: /app/weights/yoloe-11s-seg.pt
     volumes:
-      - yolo_weights:/app/weights
+      - ./cv-detector-service/weights:/app/weights
+      - ./cv-detector-service/artifacts:/app/artifacts
       - published_models:/data/published_models
     # Uncomment the block below on AWS GPU instances (g5.xlarge / g6.xlarge) with nvidia-container-toolkit:
     # deploy:
@@ -73,6 +77,7 @@ services:
       REQUIRE_AUTH: ${REQUIRE_AUTH:-false}
       JOB_QUEUE_CONCURRENCY: ${JOB_QUEUE_CONCURRENCY:-2}
       CV_DETECTOR_URL: http://cv-detector:8100
+      RECON_EDGE_API_KEY: ${RECON_EDGE_API_KEY:-reconai-edge-dev-key-2026}
       NODEODM_URL: ${NODEODM_URL:-}
       DJI_MQTT_BROKER_URL: ${DJI_MQTT_BROKER_URL:-}
       DJI_MQTT_USERNAME: ${DJI_MQTT_USERNAME:-}
@@ -90,9 +95,20 @@ services:
       LLM_API_BASE: ${LLM_API_BASE:-https://generativelanguage.googleapis.com/v1beta/openai}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-gemini-2.5-flash}
+      # Pilot Inquiry Email Notifications (Resend API or Standard SMTP)
+      NOTIFY_EMAIL_TO: ${NOTIFY_EMAIL_TO:-molinus@joyelleasia.com}
+      WEB3FORMS_ACCESS_KEY: ${WEB3FORMS_ACCESS_KEY:-0f058306-b4dc-4fc3-8a00-0a19944f6767}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
     volumes:
       - local_storage:/data/storage
       - published_models:/data/published_models
+      - ./cv-detector-service/weights:/app/cv-detector-service/weights:ro
+      - ./cv-detector-service/artifacts:/app/cv-detector-service/artifacts:ro
 
   # ---------------------------------------------------------------------------
   # 4. MediaMTX Live Video Stream Gateway (DJI RTMP/RTSP -> WebRTC WHEP)

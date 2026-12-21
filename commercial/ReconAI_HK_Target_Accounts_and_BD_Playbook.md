@@ -1,6 +1,6 @@
 # Recon AI 香港 M4–M15 付费试点商业拓展与重点客户手册
 
-Joyelle Asia Limited 现已获香港科技園公司孵化计划录取（HKSTP Incubatee），Recon AI v2.0 商业平台亦已具备实机演示与香港本土合规交付能力。按商业计划书第 8、9 章节奏，M4–M9 阶段须完成 8 次商务拓展、2 场 MVP 实机演示及 2 份定制付费试点提案，M10–M15 阶段须完成 10 次商务拓展并签约 2 家付费试点客户、实收港币 100,000 元核心产品银行入账。
+佳悦亚太有限公司现已获香港科技園公司孵化计划录取（HKSTP Incubatee），Recon AI v2.0 商业平台亦已具备实机演示与香港本土合规交付能力。按商业计划书第 8、9 章节奏，M4–M9 阶段须完成 8 次商务拓展、2 场 MVP 实机演示及 2 份定制付费试点提案，M10–M15 阶段须完成 10 次商务拓展并签约 2 家付费试点客户、实收港币 100,000 元核心产品银行入账。
 
 本手册筛选出 20 家具有明确香港山坡排水维护需求的真实目标机构（10 家物業管理公司与 10 家岩土工程顾问公司），按签约周期分为 M4–M15 快启梯队（Tier 1）与 M16–M33 战略扩容梯队（Tier 2），并配套可即刻发出的繁/英双语触达邮件、初访筛选评分表与常见异议应答口径。所有目标机构的公开联系方式与业务范围均与配套的动态财务模型及两份繁/英双语 PoC 提案报价单完全对齐。
 
@@ -59,7 +59,7 @@ Joyelle Asia Limited 现已获香港科技園公司孵化计划录取（HKSTP In
 
 ## 即用型繁/英双语商务触达模板
 
-以下模板已结合 Joyelle Asia Limited 的香港科技园孵化计划培育企业（HKSTP Incubatee）身份，可直接复制发送并替换括号内客户名称与具体屋苑或斜坡案例。
+以下模板已结合佳悦亚太有限公司的香港科技园孵化计划培育企业（HKSTP Incubatee）身份，可直接复制发送并替换括号内客户名称与具体屋苑或斜坡案例。
 
 ### 模板一：致香港物业管理公司（繁體中文電郵）
 
@@ -67,7 +67,7 @@ Joyelle Asia Limited 现已获香港科技園公司孵化计划录取（HKSTP In
 
 **[姓氏] 總監 / 經理 您好：**
 
-我是香港科技園孵化計劃培育企業 **Joyelle Asia Limited（Recon AI）** 行政總裁周妙林。留意到貴司在香港管理多個優質山坡住宅屋苑（如 **[填寫具體屋苑名]**），每年均須依據土力工程處《岩土指南第五冊》及物監局《斜坡管理工作良好作業指南》安排例行維修檢查（RMI）並保存完整檔案。
+我是香港科技園孵化計劃培育企業 **佳悅亞太有限公司（Recon AI）** 行政總裁周妙林。留意到貴司在香港管理多個優質山坡住宅屋苑（如 **[填寫具體屋苑名]**），每年均須依據土力工程處《岩土指南第五冊》及物監局《斜坡管理工作良好作業指南》安排例行維修檢查（RMI）並保存完整檔案。
 
 傳統高陡邊坡及高位 U 形渠巡檢往往涉及高空安全風險、高昂外判搭棚成本，且零散相片難以向業主委員會清晰交代歷年維修變化。我們專為香港場景研發的 **Recon AI v2.0 平台**已正式就緒，核心協助物管團隊：
 
@@ -80,8 +80,8 @@ Joyelle Asia Limited 现已获香港科技園公司孵化计划录取（HKSTP In
 祝 商祺！
 
 **周妙林 Zhou Miaolin**  
-CEO, Joyelle Asia Limited (Recon AI — HKSTP Incubatee)  
-電話 / WhatsApp：+852 5779 6652 ｜ 電郵：molinus@joyelleasia.com ｜ 網站：www.joyelleasia.com
+佳悅亞太有限公司 行政總裁（Recon AI · 香港科技園培育企業）  
+電話 / WhatsApp：+852 5779 6652 ｜ 電郵：molinus@joyelleasia.com ｜ 網站：www.reconaigeo.com
 
 ---
 
@@ -91,7 +91,7 @@ CEO, Joyelle Asia Limited (Recon AI — HKSTP Incubatee)
 
 Dear **[Ir. / Mr. / Ms. Last Name]**,
 
-I am Zhou Miaolin, CEO of **Joyelle Asia Limited (Recon AI)**, an Incubatee of the HKSTP Incubation Programme. We have followed **[Company Name]**'s geotechnical track record in Hong Kong slope RMI, EI, and upgrading commissions, and I am writing to explore a technical pilot with your geotechnical team.
+I am Zhou Miaolin, CEO of **Recon AI (佳悦亚太有限公司)**, an Incubatee of the HKSTP Incubation Programme. We have followed **[Company Name]**'s geotechnical track record in Hong Kong slope RMI, EI, and upgrading commissions, and I am writing to explore a technical pilot with your geotechnical team.
 
 Recon AI is built strictly as a **workflow accelerator for Registered Geotechnical Engineers (RGEs)** — never a replacement for professional engineering judgment or statutory sign-off. Our production v2.0 platform addresses the time-consuming field and reporting bottlenecks around steep man-made slope drainage:
 
@@ -104,14 +104,14 @@ We are opening two **Hong Kong Consultancy Paid Pilots** covering 2–5 complex 
 Best regards,
 
 **Zhou Miaolin**  
-CEO, Joyelle Asia Limited (Recon AI — HKSTP Incubatee)  
-Tel / WhatsApp: +852 5779 6652 | Email: molinus@joyelleasia.com | Web: www.joyelleasia.com
+CEO, Recon AI (佳悦亚太有限公司 · HKSTP Incubatee)  
+Tel / WhatsApp: +852 5779 6652 | Email: molinus@joyelleasia.com | Web: www.reconaigeo.com
 
 ---
 
 ### 模板三：WhatsApp / LinkedIn 短訊破冰（30 秒閱讀版）
 
-**[姓氏] 您好！** 我是香港科學園孵化企業 Recon AI（Joyelle Asia）創辦人周妙林。我們剛上線專為香港斜坡排水設施打造的 v2.0 無人機＋AI 巡檢系統（原生對接香港 CSDI 底圖、民航處 SUA 空域核查、PDPO 人臉車牌自動脫敏及 Geoguide 5 附錄 B 草稿報告）。現正開放 2 個香港屋苑／岩土顧問付費試點名額（HKD 2.5萬–5萬，48 小時出圖），想向貴司 **[斜坡組合 / 岩土團隊]** 寄一份 2 分鐘演示片與簡要報價，方便留個工作電郵嗎？
+**[姓氏] 您好！** 我是香港科學園孵化企業佳悅亞太有限公司（Recon AI）創辦人周妙林。我們剛上線專為香港斜坡排水設施打造的 v2.0 無人機＋AI 巡檢系統（原生對接香港 CSDI 底圖、民航處 SUA 空域核查、PDPO 人臉車牌自動脫敏及 Geoguide 5 附錄 B 草稿報告）。現正開放 2 個香港屋苑／岩土顧問付費試點名額（HKD 2.5萬–5萬，48 小時出圖），想向貴司 **[斜坡組合 / 岩土團隊]** 寄一份 2 分鐘演示片與簡要報價，方便留個工作電郵嗎？
 
 ---
 
@@ -138,7 +138,7 @@ Tel / WhatsApp: +852 5779 6652 | Email: molinus@joyelleasia.com | Web: www.joyel
 标准应答：Recon AI 并不是要替换贵司的维修承建商，而是为业主和物管提供“独立、可追溯的数字眼睛”。传统清淤承建商既做检查又做维修，业主法团往往难以核实高处 U 形渠到底堵了多少、清得干不干净。用 Recon AI 做一次基线建档加雨季前后卷帘对比，只需传统外判视觉检查 60%–80% 的成本，既能精准指挥承建商按点清淤，也能给法团和审计留存永久防篡改证据。
 
 **异议 4：「如果你们刚处于商业化初期，我们怎么确保项目数据安全与系统长期维护？」**  
-标准应答：Joyelle Asia Limited 现为香港科技园孵化计划培育企业（HKSTP Incubatee），Recon AI v2.0 已实现多租户组织隔离、5 角色工程权限控制及 AWS 香港区域部署选项。试點协议明确约定全部原始影像、三维模型与报告版权归贵司所有，并支持标准 PDF、CSV 及大疆 KMZ 开放格式随时导出，不存在数据锁定风险。
+标准应答：佳悦亚太有限公司现为香港科技园孵化计划培育企业（HKSTP Incubatee），Recon AI v2.0 已实现多租户组织隔离、5 角色工程权限控制及 AWS 香港区域部署选项。试點协议明确约定全部原始影像、三维模型与报告版权归贵司所有，并支持标准 PDF、CSV 及大疆 KMZ 开放格式随时导出，不存在数据锁定风险。
 
 ---
 

@@ -132,3 +132,9 @@ slope_defect_samples/
 marketing/*.mp4
 marketing/audio/
 marketing/frames/
+
+# Android Field Pilot build outputs & local secrets
+mobile-pilot-app/local.properties
+mobile-pilot-app/.gradle/
+mobile-pilot-app/build/
+mobile-pilot-app/app/build/
