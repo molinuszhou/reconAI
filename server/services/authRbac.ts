@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { eq } from "drizzle-orm";
-import type { Request, Response } from "express";
+import type { NextFunction, Request, Response } from "express";
 import { getDb } from "../db";
 import { organizations, users, type User } from "../../drizzle/schema";
 
@@ -113,15 +113,29 @@ export async function signLocalSessionToken(user: {
     .sign(getJwtSecret());
 }
 
+export function extractSessionTokenFromRequest(req: Request): string | null {
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer) return bearer;
+  }
+  const cookieHeader = req.headers.cookie || "";
+  const match = cookieHeader
+    .split(";")
+    .map(v => v.trim())
+    .find(v => v.startsWith(`${RECON_SESSION_COOKIE}=`));
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match.slice(RECON_SESSION_COOKIE.length + 1));
+  } catch {
+    return null;
+  }
+}
+
 export async function verifyLocalSessionFromRequest(req: Request): Promise<User | null> {
   try {
-    const cookieHeader = req.headers.cookie || "";
-    const match = cookieHeader
-      .split(";")
-      .map(v => v.trim())
-      .find(v => v.startsWith(`${RECON_SESSION_COOKIE}=`));
-    if (!match) return null;
-    const token = decodeURIComponent(match.slice(RECON_SESSION_COOKIE.length + 1));
+    const token = extractSessionTokenFromRequest(req);
+    if (!token) return null;
     const { payload } = await jwtVerify(token, getJwtSecret());
     const openId = typeof payload.openId === "string" ? payload.openId : null;
     if (!openId) return null;
@@ -134,15 +148,45 @@ export async function verifyLocalSessionFromRequest(req: Request): Promise<User 
   }
 }
 
-export function setLocalSessionCookie(res: Response, token: string) {
-  const isProd = process.env.NODE_ENV === "production";
+export function setLocalSessionCookie(res: Response, token: string, req?: Request) {
+  const forwardedProto = req?.headers["x-forwarded-proto"];
+  const protoStr = Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto;
+  const isHttps = req
+    ? Boolean(req.secure || (protoStr && protoStr.split(",")[0].trim().toLowerCase() === "https"))
+    : process.env.NODE_ENV === "production";
   res.cookie(RECON_SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: isProd,
+    secure: isHttps,
     path: "/",
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });
+}
+
+export async function requireStrictAuthMiddleware(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  if (!isAuthStrictlyRequired()) {
+    next();
+    return;
+  }
+  try {
+    const localUser = await verifyLocalSessionFromRequest(req);
+    if (localUser) {
+      (req as Request & { reconUser?: User }).reconUser = localUser;
+      next();
+      return;
+    }
+    res.status(401).json({
+      error: "Authentication required (REQUIRE_AUTH=true). Sign in via /api/auth/login or provide a valid session cookie / Bearer token.",
+    });
+  } catch (err) {
+    res.status(401).json({
+      error: err instanceof Error ? err.message : "Authentication failed",
+    });
+  }
 }
 
 export function clearLocalSessionCookie(res: Response) {

@@ -2,12 +2,14 @@ import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
+import { TRPCError } from "@trpc/server";
 import {
   pilotProcedure,
   publicProcedure,
   reviewerProcedure,
   rgeProcedure,
   router,
+  viewerProcedure,
 } from "./_core/trpc";
 import * as db from "./db";
 import { eq } from "drizzle-orm";
@@ -62,6 +64,8 @@ import {
 import { getStage1Health, runStage1Detect } from "./services/cvStage1Client";
 import {
   handleEdgeSyncBatch,
+  handleSentinelTelemetry,
+  listRecentSentinelAlerts,
   promoteModelVersion,
   readBenchmarkReportFromDisk,
   readModelManifestFromDisk,
@@ -127,7 +131,7 @@ export const appRouter = router({
         })),
       };
     }),
-    organizations: publicProcedure.query(async () => {
+    organizations: viewerProcedure.query(async () => {
       await ensureDefaultOrgsAndUsers();
       const dbConn = await db.getDb();
       if (!dbConn) return [];
@@ -146,7 +150,12 @@ export const appRouter = router({
           .limit(1);
         const user = rows[0];
         if (!user || !verifyPassword(input.password, user.passwordHash)) {
-          throw new Error("邮箱或密码不正确（演示账号密码为 ReconAI@2026）");
+          throw new TRPCError({
+            code: "UNAUTHORIZED",
+            message: isAuthStrictlyRequired()
+              ? "邮箱或密码不正确"
+              : "邮箱或密码不正确（演示账号密码为 ReconAI@2026）",
+          });
         }
         const token = await signLocalSessionToken({
           id: user.id,
@@ -155,7 +164,7 @@ export const appRouter = router({
           engineeringRole: user.engineeringRole as EngineeringRole,
           name: user.name,
         });
-        setLocalSessionCookie(ctx.res, token);
+        setLocalSessionCookie(ctx.res, token, ctx.req);
         return {
           success: true,
           user: {
@@ -171,6 +180,12 @@ export const appRouter = router({
     switchRole: publicProcedure
       .input(z.object({ role: z.enum(["admin", "rge", "inspector", "pilot", "viewer"]) }))
       .mutation(async ({ input, ctx }) => {
+        if (isAuthStrictlyRequired()) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "生产鉴权模式（REQUIRE_AUTH=true）已禁用一键切换演示角色，请使用账号密码登录。",
+          });
+        }
         await ensureDefaultOrgsAndUsers();
         const dbConn = await db.getDb();
         if (!dbConn) throw new Error("Database unavailable");
@@ -188,7 +203,7 @@ export const appRouter = router({
           engineeringRole: user.engineeringRole as EngineeringRole,
           name: user.name,
         });
-        setLocalSessionCookie(ctx.res, token);
+        setLocalSessionCookie(ctx.res, token, ctx.req);
         return {
           success: true,
           user: {
@@ -210,7 +225,7 @@ export const appRouter = router({
 
   // 1. Dashboard & Portfolio Overview
   dashboard: router({
-    summary: publicProcedure.query(async () => {
+    summary: viewerProcedure.query(async () => {
       await autoSeedOnce();
       const [allSlopes, allMissions, allInspections, allFindings, recentAudits, allExports] =
         await Promise.all([
@@ -273,11 +288,11 @@ export const appRouter = router({
 
   // 2. Hong Kong Slope Asset Register
   slopes: router({
-    list: publicProcedure.query(async () => {
+    list: viewerProcedure.query(async () => {
       await autoSeedOnce();
       return db.listSlopes();
     }),
-    get: publicProcedure.input(z.object({ id: z.number() })).query(async ({ input }) => {
+    get: viewerProcedure.input(z.object({ id: z.number() })).query(async ({ input }) => {
       const slope = await db.getSlopeById(input.id);
       if (!slope) return null;
       const [slopeMissions, slopeInspections, slopeFindings] = await Promise.all([
@@ -493,11 +508,11 @@ export const appRouter = router({
 
   // 3. DJI Enterprise Mission Planning & WPML/KMZ Generation
   missions: router({
-    catalog: publicProcedure.query(() => ({
+    catalog: viewerProcedure.query(() => ({
       drones: DJI_ENTERPRISE_DRONES,
       deliveryFormats: FOUR_DELIVERY_FORMATS,
     })),
-    list: publicProcedure
+    list: viewerProcedure
       .input(z.object({ slopeId: z.number().optional() }).optional())
       .query(async ({ input }) => {
         await autoSeedOnce();
@@ -511,7 +526,7 @@ export const appRouter = router({
           slope: slopeMap.get(m.slopeId) ?? null,
         }));
       }),
-    simulate: publicProcedure
+    simulate: viewerProcedure
       .input(
         z.object({
           slopeId: z.number(),
@@ -539,7 +554,7 @@ export const appRouter = router({
           ...input,
         });
       }),
-    create: publicProcedure
+    create: viewerProcedure
       .input(
         z.object({
           slopeId: z.number(),
@@ -617,7 +632,7 @@ export const appRouter = router({
         }
         return created;
       }),
-    previewWpml: publicProcedure.input(z.object({ id: z.number() })).query(async ({ input }) => {
+    previewWpml: viewerProcedure.input(z.object({ id: z.number() })).query(async ({ input }) => {
       const mission = await db.getMissionById(input.id);
       if (!mission) throw new Error("Mission not found");
       const slope = await db.getSlopeById(mission.slopeId);
@@ -637,7 +652,7 @@ export const appRouter = router({
 
   // 4. Inspections, Image Ingestion & Live Two-Stage AI Vision Analysis
   inspections: router({
-    list: publicProcedure
+    list: viewerProcedure
       .input(z.object({ slopeId: z.number().optional() }).optional())
       .query(async ({ input }) => {
         await autoSeedOnce();
@@ -658,7 +673,7 @@ export const appRouter = router({
           };
         });
       }),
-    getDetail: publicProcedure.input(z.object({ id: z.number() })).query(async ({ input }) => {
+    getDetail: viewerProcedure.input(z.object({ id: z.number() })).query(async ({ input }) => {
       await autoSeedOnce();
       const inspection = await db.getInspectionById(input.id);
       if (!inspection) return null;
@@ -670,7 +685,7 @@ export const appRouter = router({
       ]);
       return { inspection, slope, mission, images, findings: inspFindings };
     }),
-    create: publicProcedure
+    create: viewerProcedure
       .input(
         z.object({
           slopeId: z.number(),
@@ -883,7 +898,7 @@ export const appRouter = router({
         await refreshInspectionQualitySummary(inspection.id);
         return db.getImageById(image!.id);
       }),
-    importSampleImage: publicProcedure
+    importSampleImage: viewerProcedure
       .input(
         z.object({
           inspectionId: z.number(),
@@ -937,7 +952,7 @@ export const appRouter = router({
         await refreshInspectionQualitySummary(inspection.id);
         return { image: await db.getImageById(image!.id), analysisResult };
       }),
-    analyzeImage: publicProcedure
+    analyzeImage: viewerProcedure
       .input(z.object({ imageId: z.number() }))
       .mutation(async ({ input }) => {
         const image = await db.getImageById(input.imageId);
@@ -998,7 +1013,7 @@ export const appRouter = router({
 
   // 5. Human-in-the-Loop Review & Audit Trail
   review: router({
-    queue: publicProcedure
+    queue: viewerProcedure
       .input(
         z
           .object({
@@ -1119,7 +1134,7 @@ export const appRouter = router({
 
   // 6. Geoguide 5 Appendix B Draft Report Compiler
   reports: router({
-    getDraft: publicProcedure.input(z.object({ inspectionId: z.number() })).query(async ({ input }) => {
+    getDraft: viewerProcedure.input(z.object({ inspectionId: z.number() })).query(async ({ input }) => {
       await autoSeedOnce();
       const inspection = await db.getInspectionById(input.inspectionId);
       if (!inspection) return null;
@@ -1284,7 +1299,7 @@ export const appRouter = router({
 
   // 7. Open-Source Public Datasets & Curated Sample Benchmark Hub
   datasets: router({
-    overview: publicProcedure.query(async () => {
+    overview: viewerProcedure.query(async () => {
       await autoSeedOnce();
       const [allInspections, allSlopes, trainingStats, stage1Health] = await Promise.all([
         db.listInspections(),
@@ -1307,14 +1322,14 @@ export const appRouter = router({
         })),
       };
     }),
-    stage1Health: publicProcedure.query(async () => {
+    stage1Health: viewerProcedure.query(async () => {
       return getStage1Health();
     }),
-    trainingExportStats: publicProcedure.query(async () => {
+    trainingExportStats: viewerProcedure.query(async () => {
       await autoSeedOnce();
       return getTrainingCorpusStats();
     }),
-    testStage1Sample: publicProcedure
+    testStage1Sample: viewerProcedure
       .input(z.object({ sampleId: z.string().optional() }).optional())
       .mutation(async ({ input }) => {
         const sample =
@@ -1345,7 +1360,7 @@ export const appRouter = router({
 
   // 8. Multi-Visit Longitudinal Change Comparison
   compare: router({
-    bySlope: publicProcedure
+    bySlope: viewerProcedure
       .input(
         z.object({
           slopeId: z.number(),
@@ -1466,7 +1481,7 @@ export const appRouter = router({
 
   // 9. 3D Reality Mesh Target Extraction, 3D Vector Auto-Routing & DJI Field Flight Control
   flightControl: router({
-    workspace: publicProcedure
+    workspace: viewerProcedure
       .input(z.object({ slopeId: z.number().optional() }).optional())
       .query(async ({ input }) => {
         await autoSeedOnce();
@@ -1519,7 +1534,7 @@ export const appRouter = router({
         };
       }),
 
-    extractVectors: publicProcedure
+    extractVectors: viewerProcedure
       .input(
         z.object({
           slopeId: z.number(),
@@ -1561,11 +1576,11 @@ export const appRouter = router({
         return saved;
       }),
 
-    toggleVector: publicProcedure
+    toggleVector: viewerProcedure
       .input(z.object({ vectorId: z.number(), enabled: z.boolean() }))
       .mutation(async ({ input }) => db.toggleSlope3dVector(input.vectorId, input.enabled)),
 
-    previewAutoRoute: publicProcedure
+    previewAutoRoute: viewerProcedure
       .input(
         z.object({
           slopeId: z.number(),
@@ -1584,7 +1599,7 @@ export const appRouter = router({
         return planMissionFrom3dVectors(slope, vectors, input);
       }),
 
-    generateAutoMission: publicProcedure
+    generateAutoMission: viewerProcedure
       .input(
         z.object({
           slopeId: z.number(),
@@ -1657,7 +1672,7 @@ export const appRouter = router({
         return { mission: created, plan };
       }),
 
-    cloudApiPayload: publicProcedure
+    cloudApiPayload: viewerProcedure
       .input(z.object({ missionId: z.number(), gatewaySn: z.string().optional() }))
       .query(async ({ input }) => {
         const mission = await db.getMissionById(input.missionId);
@@ -1666,7 +1681,7 @@ export const appRouter = router({
         return buildDjiCloudApiPayloads(mission, slope, input.gatewaySn);
       }),
 
-    checkAirspace: publicProcedure
+    checkAirspace: viewerProcedure
       .input(
         z.object({
           slopeId: z.number(),
@@ -1695,9 +1710,9 @@ export const appRouter = router({
         });
       }),
 
-    mqttStatus: publicProcedure.query(() => djiMqttBridge.getStatus()),
+    mqttStatus: viewerProcedure.query(() => djiMqttBridge.getStatus()),
 
-    dispatchCommand: publicProcedure
+    dispatchCommand: viewerProcedure
       .input(
         z.object({
           missionId: z.number(),
@@ -1771,7 +1786,7 @@ export const appRouter = router({
       }),
 
     // Real .las / .ply point cloud upload & geometric drainage feature segmentation
-    analyzePointCloud: publicProcedure
+    analyzePointCloud: viewerProcedure
       .input(
         z.object({
           slopeId: z.number(),
@@ -1824,7 +1839,7 @@ export const appRouter = router({
       }),
 
     // One-click real ASCII PLY benchmark point cloud generation + parsing + geometric segmentation
-    runSamplePointCloud: publicProcedure
+    runSamplePointCloud: viewerProcedure
       .input(
         z.object({
           slopeId: z.number(),
@@ -1877,7 +1892,7 @@ export const appRouter = router({
       }),
 
     // HK SatRef NTRIP RTK + Live Video Stream Configuration + Ranked Nearest CORS Stations
-    fieldLinkConfig: publicProcedure
+    fieldLinkConfig: viewerProcedure
       .input(z.object({ slopeId: z.number().optional() }).optional())
       .query(async ({ input }) => {
         const config = await db.getOrCreateFieldLinkConfig("default");
@@ -1918,7 +1933,7 @@ export const appRouter = router({
         };
       }),
 
-    updateFieldLinkConfig: publicProcedure
+    updateFieldLinkConfig: viewerProcedure
       .input(
         z.object({
           ntripEnabled: z.boolean().optional(),
@@ -1958,7 +1973,7 @@ export const appRouter = router({
         return updated;
       }),
 
-    testNtripConnection: publicProcedure
+    testNtripConnection: viewerProcedure
       .input(
         z.object({
           host: z.string().min(1).max(160),
@@ -1975,7 +1990,7 @@ export const appRouter = router({
   // Rapid 3D Reality Modeling & Publishing (首次无三维模型：自动建模航线 + 服务端重建 + 发布)
   // =====================================================================
   modeling: router({
-    engineStatus: publicProcedure.query(async () => {
+    engineStatus: viewerProcedure.query(async () => {
       const [nodeOdm, cvHealth] = await Promise.all([
         checkNodeOdmHealth(),
         getStage1Health(),
@@ -1989,7 +2004,7 @@ export const appRouter = router({
         webOdm: nodeOdm,
       };
     }),
-    overview: publicProcedure
+    overview: viewerProcedure
       .input(z.object({ slopeId: z.number().optional() }).optional())
       .query(async ({ input }) => {
         await ensureSeedData();
@@ -2011,7 +2026,7 @@ export const appRouter = router({
         };
       }),
 
-    planFlight: publicProcedure
+    planFlight: viewerProcedure
       .input(
         z.object({
           slopeId: z.number(),
@@ -2116,7 +2131,7 @@ export const appRouter = router({
         return { job, mission, plan };
       }),
 
-    reconstruct: publicProcedure
+    reconstruct: viewerProcedure
       .input(
         z.object({
           jobId: z.number(),
@@ -2226,7 +2241,7 @@ export const appRouter = router({
         }
       }),
 
-    publishToSlope: publicProcedure
+    publishToSlope: viewerProcedure
       .input(
         z.object({
           jobId: z.number(),
@@ -2314,10 +2329,10 @@ export const appRouter = router({
   // 11. Persistent Async Background Job Queue Monitor (MySQL-backed Worker)
   // =====================================================================
   jobs: router({
-    list: publicProcedure
+    list: viewerProcedure
       .input(z.object({ limit: z.number().min(1).max(100).default(25) }).optional())
       .query(async ({ input }) => listAsyncJobs(input?.limit ?? 25)),
-    get: publicProcedure
+    get: viewerProcedure
       .input(z.object({ jobKey: z.string().min(3) }))
       .query(async ({ input }) => getAsyncJobByKey(input.jobKey)),
     retry: pilotProcedure
@@ -2435,7 +2450,7 @@ export const appRouter = router({
         }
         return created;
       }),
-    list: publicProcedure
+    list: reviewerProcedure
       .input(z.object({ limit: z.number().min(1).max(50).default(20) }).optional())
       .query(async ({ input }) => db.listPilotInquiries(input?.limit ?? 20)),
   }),
@@ -2444,7 +2459,7 @@ export const appRouter = router({
   // MLOps Model Registry, Multi-Engine Benchmark & Live Vision Sandbox
   // =========================================================================
   mlOps: router({
-    overview: publicProcedure.query(async () => {
+    overview: viewerProcedure.query(async () => {
       await syncModelRegistryFromArtifacts();
       const [models, cvHealth] = await Promise.all([
         db.listMlModelVersions(),
@@ -2470,7 +2485,7 @@ export const appRouter = router({
         const actor = ctx.user?.name || "RGE / MLOps Admin";
         return promoteModelVersion(input.modelCode, actor);
       }),
-    liveSandboxDetect: publicProcedure
+    liveSandboxDetect: viewerProcedure
       .input(
         z.object({
           imageBase64: z.string().optional(),
@@ -2506,7 +2521,7 @@ export const appRouter = router({
   // Airborne / Field Edge Fleet & Offline Store-and-Forward Resync
   // =========================================================================
   edge: router({
-    fleetOverview: publicProcedure.query(async () => {
+    fleetOverview: viewerProcedure.query(async () => {
       await syncModelRegistryFromArtifacts();
       const [nodes, batches, models] = await Promise.all([
         db.listEdgeNodes(),
@@ -2543,6 +2558,36 @@ export const appRouter = router({
           notes: `向边缘节点 ${input.deviceUid} 下发 OTA 模型目标：${input.targetModelCode}`,
         });
         return node;
+      }),
+    sentinelAlerts: viewerProcedure
+      .input(z.object({ limit: z.number().min(1).max(40).default(15) }).optional())
+      .query(({ input }) => listRecentSentinelAlerts(input?.limit ?? 15)),
+    simulateSentinelTrigger: pilotProcedure
+      .input(
+        z
+          .object({
+            nodeUid: z.string().default("SENTINEL-HK-11SW-01"),
+            slopeNo: z.string().default("11SW-A/C142"),
+            drainagePoint: z.string().default("Crest U-Channel Turn (CEDD C2409K)"),
+            waterLevelMm: z.number().min(0).max(500).default(168),
+            siltDepthMm: z.number().min(0).max(300).default(102),
+            rainfallMmHr: z.number().min(0).max(200).default(58),
+            batteryMv: z.number().min(2000).max(4200).default(3520),
+            rssiDbm: z.number().min(-130).max(-30).default(-91),
+          })
+          .optional()
+      )
+      .mutation(async ({ input }) => {
+        return handleSentinelTelemetry({
+          nodeUid: input?.nodeUid ?? "SENTINEL-HK-11SW-01",
+          slopeNo: input?.slopeNo ?? "11SW-A/C142",
+          drainagePoint: input?.drainagePoint ?? "Crest U-Channel Turn (CEDD C2409K)",
+          waterLevelMm: input?.waterLevelMm ?? 168,
+          siltDepthMm: input?.siltDepthMm ?? 102,
+          rainfallMmHr: input?.rainfallMmHr ?? 58,
+          batteryMv: input?.batteryMv ?? 3520,
+          rssiDbm: input?.rssiDbm ?? -91,
+        });
       }),
     triggerBenchResync: pilotProcedure
       .input(

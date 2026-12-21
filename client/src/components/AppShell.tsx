@@ -57,14 +57,16 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showJobsDrawer, setShowJobsDrawer] = useState(false);
   const [email, setEmail] = useState("rge@reconai.hk");
-  const [password, setPassword] = useState("ReconAI@2026");
+  const [password, setPassword] = useState("");
 
   const { locale, setLocale, t } = useI18n();
   const utils = trpc.useUtils();
   const sessionQuery = trpc.auth.session.useQuery(undefined, { staleTime: 30_000 });
+  const session = sessionQuery.data;
+  const authGateActive = Boolean(session?.requireAuth && !session?.user);
   const jobsQuery = trpc.jobs.list.useQuery(
     { limit: 15 },
-    { refetchInterval: showJobsDrawer ? 3000 : 15000 }
+    { enabled: !authGateActive, refetchInterval: showJobsDrawer ? 3000 : 15000 }
   );
 
   const switchRoleMut = trpc.auth.switchRole.useMutation({
@@ -107,11 +109,83 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
     return location === path || location.startsWith(`${path}/`);
   };
 
-  const session = sessionQuery.data;
   const activeRole = session?.activeRole ?? "rge";
   const runningJobsCount = (jobsQuery.data ?? []).filter(
     j => j.status === "queued" || j.status === "running"
   ).length;
+
+  if (!sessionQuery.isLoading && authGateActive) {
+    return (
+      <div className="min-h-screen bg-[#081224] flex items-center justify-center p-4 text-white">
+        <div className="w-full max-w-md rounded-2xl border border-[#1E3A63] bg-[#0D1C34] shadow-2xl overflow-hidden">
+          <div className="px-6 py-5 border-b border-[#1A3154] flex items-center justify-between">
+            <img src={LOGO_HORIZONTAL_DARK} alt="Recon AI" className="h-9 w-auto object-contain" />
+            <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-[#0382F9]/20 text-[#38BDF8] border border-[#0382F9]/40">
+              RBAC PROTECTED
+            </span>
+          </div>
+          <form
+            onSubmit={e => {
+              e.preventDefault();
+              loginMut.mutate({ email, password });
+            }}
+            className="p-6 space-y-4 text-xs"
+          >
+            <div>
+              <h1 className="text-base font-bold text-white">
+                {locale === "en" ? "Sign in to Recon AI Console" : "登录 Recon AI 工程控制台"}
+              </h1>
+              <p className="text-slate-400 mt-1 leading-relaxed">
+                {locale === "en"
+                  ? "Strict authentication (REQUIRE_AUTH=true) is active for this deployment. Please sign in with your authorized engineering account."
+                  : "当前部署已启用强制鉴权（REQUIRE_AUTH=true），请使用授权工程账号登录后访问控制台与导出数据。"}
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-slate-300 font-medium">
+                {locale === "en" ? "Work Email" : "账号邮箱"}
+              </label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                placeholder="name@reconai.hk"
+                className="w-full px-3 py-2.5 rounded-lg border border-[#244474] bg-[#081224] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#0382F9]"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-slate-300 font-medium">
+                {locale === "en" ? "Password" : "登录密码"}
+              </label>
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                placeholder={locale === "en" ? "Enter password" : "请输入密码"}
+                className="w-full px-3 py-2.5 rounded-lg border border-[#244474] bg-[#081224] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#0382F9]"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={loginMut.isPending}
+              className="w-full py-2.5 px-4 rounded-lg bg-[#0382F9] hover:bg-[#026BD6] disabled:opacity-60 text-white font-semibold flex items-center justify-center gap-2 transition-colors"
+            >
+              <LogIn className="w-4 h-4" />
+              <span>{loginMut.isPending ? "验证中..." : locale === "en" ? "Sign In" : "安全登录"}</span>
+            </button>
+            <div className="pt-3 border-t border-[#1A3154] flex items-center justify-between text-[11px] text-slate-400">
+              <Link href="/website" className="text-[#38BDF8] hover:underline">
+                {locale === "en" ? "← Back to Product Website" : "← 返回三语产品官网"}
+              </Link>
+              <span className="font-mono">HttpOnly JWT</span>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex bg-[#F4F8FC] text-[#081224]">
@@ -367,43 +441,45 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
                 )}
               </div>
 
-              {/* Instant 5-Role RBAC Verification Switcher */}
-              <div className="space-y-1.5">
-                <div className="font-semibold text-[#081224]">
-                  一键切换香港工程 RBAC 角色（实时验证接口权限隔离）
+              {/* Instant 5-Role RBAC Verification Switcher (Disabled when REQUIRE_AUTH=true) */}
+              {!session?.requireAuth && (
+                <div className="space-y-1.5">
+                  <div className="font-semibold text-[#081224]">
+                    一键切换香港工程 RBAC 角色（演示模式验证接口权限隔离）
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {(session?.availableRoles ?? []).map(r => (
+                      <button
+                        key={r.role}
+                        type="button"
+                        disabled={switchRoleMut.isPending}
+                        onClick={() => switchRoleMut.mutate({ role: r.role })}
+                        className={`text-left p-2.5 rounded-md border transition-colors ${
+                          activeRole === r.role
+                            ? "border-[#0382F9] bg-[#E8F4FF]"
+                            : "border-[#D8E4F2] hover:bg-[#F4F8FC]"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-[#081224]">{r.labelZh}</span>
+                          <span className="font-mono text-[10px] uppercase text-[#0284C7]">
+                            {r.role}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-[#526275] mt-1">
+                          {r.canSignOffRge
+                            ? "可 RGE 签核 · 复核 · 飞控"
+                            : r.canReviewFindings
+                              ? "可复核 · 飞控上传（不可 RGE 签核）"
+                              : r.canFlyAndUpload
+                                ? "可飞控 · 航拍上传（不可审核缺陷）"
+                                : "只读视图（禁止写操作）"}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {(session?.availableRoles ?? []).map(r => (
-                    <button
-                      key={r.role}
-                      type="button"
-                      disabled={switchRoleMut.isPending}
-                      onClick={() => switchRoleMut.mutate({ role: r.role })}
-                      className={`text-left p-2.5 rounded-md border transition-colors ${
-                        activeRole === r.role
-                          ? "border-[#0382F9] bg-[#E8F4FF]"
-                          : "border-[#D8E4F2] hover:bg-[#F4F8FC]"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-[#081224]">{r.labelZh}</span>
-                        <span className="font-mono text-[10px] uppercase text-[#0284C7]">
-                          {r.role}
-                        </span>
-                      </div>
-                      <div className="text-[10px] text-[#526275] mt-1">
-                        {r.canSignOffRge
-                          ? "可 RGE 签核 · 复核 · 飞控"
-                          : r.canReviewFindings
-                            ? "可复核 · 飞控上传（不可 RGE 签核）"
-                            : r.canFlyAndUpload
-                              ? "可飞控 · 航拍上传（不可审核缺陷）"
-                              : "只读视图（禁止写操作）"}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
+              )}
 
               {/* Real Password Sign-in Form */}
               <form
@@ -434,7 +510,9 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] text-[#526275]">
-                    预置测试账号：rge / admin / inspector / pilot / viewer @reconai.hk
+                    {session?.requireAuth
+                      ? "已启用强制鉴权（REQUIRE_AUTH=true）"
+                      : "预置测试账号：rge / admin / inspector / pilot / viewer @reconai.hk"}
                   </span>
                   <button
                     type="submit"

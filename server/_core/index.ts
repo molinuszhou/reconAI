@@ -29,7 +29,16 @@ import {
 import { getStage1Health, runStage1Detect } from "../services/cvStage1Client";
 import { storageGetSignedUrl } from "../storage";
 import { generateAppendixBPdfBuffer } from "../services/appendixBPdf";
-import { ensureDefaultOrgsAndUsers } from "../services/authRbac";
+import {
+  ensureDefaultOrgsAndUsers,
+  requireStrictAuthMiddleware,
+  setLocalSessionCookie,
+  signLocalSessionToken,
+  verifyPassword,
+  type EngineeringRole,
+} from "../services/authRbac";
+import { eq } from "drizzle-orm";
+import { users } from "../../drizzle/schema";
 import { djiMqttBridge } from "../services/djiMqttBridge";
 import { checkNodeOdmHealth } from "../services/webodmClient";
 import { jobQueueMetrics, registerJobHandler } from "../services/jobQueue";
@@ -37,9 +46,11 @@ import { runTwoStageVisualAnalysis } from "../services/visionAnalyzer";
 import {
   handleEdgeHeartbeat,
   handleEdgeSyncBatch,
+  handleSentinelTelemetry,
   syncModelRegistryFromArtifacts,
   verifyEdgeApiKey,
   type EdgeSyncBatchPayload,
+  type SentinelTelemetryPayload,
 } from "../services/edgeSyncService";
 
 const serverStartedAt = Date.now();
@@ -92,6 +103,52 @@ async function startServer() {
 
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
 
+  // Local password login endpoint returning signed JWT (cookie + Bearer token for Android MSDK v5 app)
+  app.post("/api/auth/login", async (req, res) => {
+    try {
+      await ensureDefaultOrgsAndUsers();
+      const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+      const password = typeof req.body?.password === "string" ? req.body.password : "";
+      if (!email || !password) {
+        res.status(400).json({ error: "email and password are required" });
+        return;
+      }
+      const dbConn = await db.getDb();
+      if (!dbConn) {
+        res.status(503).json({ error: "Database unavailable" });
+        return;
+      }
+      const rows = await dbConn.select().from(users).where(eq(users.email, email)).limit(1);
+      const user = rows[0];
+      if (!user || !verifyPassword(password, user.passwordHash)) {
+        res.status(401).json({ error: "Invalid email or password" });
+        return;
+      }
+      const token = await signLocalSessionToken({
+        id: user.id,
+        openId: user.openId,
+        organizationId: user.organizationId,
+        engineeringRole: user.engineeringRole as EngineeringRole,
+        name: user.name,
+      });
+      setLocalSessionCookie(res, token, req);
+      res.json({
+        success: true,
+        token,
+        user: {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          engineeringRole: user.engineeringRole,
+          rgeLicenseNo: user.rgeLicenseNo,
+          organizationId: user.organizationId,
+        },
+      });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Login failed" });
+    }
+  });
+
   // Production Kubernetes / AWS ALB Readiness Probe
   app.get("/api/health/ready", async (_req, res) => {
     try {
@@ -120,7 +177,7 @@ async function startServer() {
   });
 
   // Prometheus Text Exposition Metrics Endpoint (/api/metrics)
-  app.get("/api/metrics", (_req, res) => {
+  app.get("/api/metrics", requireStrictAuthMiddleware, (_req, res) => {
     const mem = process.memoryUsage();
     const mqttState = djiMqttBridge.getStatus();
     const uptimeSec = Math.round((Date.now() - serverStartedAt) / 1000);
@@ -162,7 +219,7 @@ async function startServer() {
 
   // Direct download: Real DJI Enterprise WPML `.kmz` package (importable in DJI Pilot 2 / FlightHub 2)
   // Direct download: Extracted 3D Slope Target Vectors as RFC 7946 3D GeoJSON
-  app.get("/api/slopes/:id/vectors/geojson", async (req, res) => {
+  app.get("/api/slopes/:id/vectors/geojson", requireStrictAuthMiddleware, async (req, res) => {
     try {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
@@ -207,7 +264,7 @@ async function startServer() {
   });
 
   // Direct download: Extracted 3D Slope Target Vectors as 3D KML
-  app.get("/api/slopes/:id/vectors/kml", async (req, res) => {
+  app.get("/api/slopes/:id/vectors/kml", requireStrictAuthMiddleware, async (req, res) => {
     try {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
@@ -252,7 +309,7 @@ async function startServer() {
   });
 
   // Direct download: Realistic benchmark HK slope ASCII .ply point cloud for immediate testing
-  app.get("/api/slopes/:id/sample-pointcloud.ply", async (req, res) => {
+  app.get("/api/slopes/:id/sample-pointcloud.ply", requireStrictAuthMiddleware, async (req, res) => {
     try {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
@@ -278,7 +335,7 @@ async function startServer() {
   });
 
   // Android MSDK v5 & DJI Pilot 2 live SatRef NTRIP RTK config sync endpoint
-  app.get("/api/rtk/config", async (_req, res) => {
+  app.get("/api/rtk/config", requireStrictAuthMiddleware, async (_req, res) => {
     try {
       const cfg = await db.getOrCreateFieldLinkConfig("default");
       res.json({
@@ -301,7 +358,7 @@ async function startServer() {
   });
 
   // Android MSDK v5 & WebRTC/RTSP live video stream config sync endpoint
-  app.get("/api/stream/config", async (_req, res) => {
+  app.get("/api/stream/config", requireStrictAuthMiddleware, async (_req, res) => {
     try {
       const cfg = await db.getOrCreateFieldLinkConfig("default");
       res.json({
@@ -320,9 +377,46 @@ async function startServer() {
   });
 
   // Stage-1 Python CV Microservice health & live frame detection proxy (used by LiveVideoHud & Datasets page)
-  app.get("/api/cv/health", async (_req, res) => {
+  app.get("/api/cv/health", requireStrictAuthMiddleware, async (_req, res) => {
     const health = await getStage1Health();
     res.json(health);
+  });
+
+  // Recon Sentinel-D 60 GHz millimeter-wave drainage sensor telemetry (device API-key authenticated)
+  app.post("/api/sentinel/telemetry", async (req, res) => {
+    if (!verifyEdgeApiKey(req.headers["x-reconai-edge-key"])) {
+      res.status(401).json({ error: "Invalid or missing X-ReconAI-Edge-Key" });
+      return;
+    }
+    try {
+      const body = req.body as Partial<SentinelTelemetryPayload>;
+      if (
+        !body?.nodeUid ||
+        !body?.slopeNo ||
+        !body?.drainagePoint ||
+        typeof body.waterLevelMm !== "number" ||
+        typeof body.siltDepthMm !== "number"
+      ) {
+        res.status(400).json({
+          error: "nodeUid, slopeNo, drainagePoint, waterLevelMm, and siltDepthMm are required",
+        });
+        return;
+      }
+      const result = await handleSentinelTelemetry({
+        nodeUid: body.nodeUid,
+        slopeNo: body.slopeNo,
+        drainagePoint: body.drainagePoint,
+        waterLevelMm: body.waterLevelMm,
+        siltDepthMm: body.siltDepthMm,
+        batteryMv: typeof body.batteryMv === "number" ? body.batteryMv : 3550,
+        rainfallMmHr: typeof body.rainfallMmHr === "number" ? body.rainfallMmHr : 0,
+        rssiDbm: typeof body.rssiDbm === "number" ? body.rssiDbm : -90,
+        observedAt: typeof body.observedAt === "string" ? body.observedAt : undefined,
+      });
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
   });
 
   // Airborne / Field Edge Node REST API (device API-key authenticated)
@@ -392,7 +486,7 @@ async function startServer() {
   });
 
   // Live published Rapid 3D Reality Mesh & OGC 3D Tiles 1.1 server (tileset.json, model.glb, cloud.ply)
-  app.get("/api/modeling/tiles/:jobCode/:fileName", (req, res) => {
+  app.get("/api/modeling/tiles/:jobCode/:fileName", requireStrictAuthMiddleware, (req, res) => {
     const safeJob = String(req.params.jobCode || "").replace(/[^A-Za-z0-9_-]/g, "");
     const safeFile = path.basename(String(req.params.fileName || ""));
     if (!safeJob || !["tileset.json", "model.glb", "cloud.ply"].includes(safeFile)) {
@@ -422,7 +516,7 @@ async function startServer() {
     fs.createReadStream(filePath).pipe(res);
   });
 
-  app.post("/api/cv/detect-frame", async (req, res) => {
+  app.post("/api/cv/detect-frame", requireStrictAuthMiddleware, async (req, res) => {
     try {
       const { imageBase64, imageUrl, confThreshold, maxDetections } = req.body ?? {};
       let resolvedUrl: string | undefined =
@@ -453,7 +547,7 @@ async function startServer() {
   });
 
   // Direct download: Standard Ultralytics YOLO11 / YOLOv8 Training Package (.zip)
-  app.get("/api/datasets/export/yolo11.zip", async (req, res) => {
+  app.get("/api/datasets/export/yolo11.zip", requireStrictAuthMiddleware, async (req, res) => {
     try {
       const scope: ExportScope =
         req.query.scope === "include_pending_ai" ? "include_pending_ai" : "human_verified_only";
@@ -493,7 +587,7 @@ async function startServer() {
   });
 
   // Direct download: Standard MS COCO 1.0 JSON Annotation Dataset
-  app.get("/api/datasets/export/coco.json", async (req, res) => {
+  app.get("/api/datasets/export/coco.json", requireStrictAuthMiddleware, async (req, res) => {
     try {
       const scope: ExportScope =
         req.query.scope === "include_pending_ai" ? "include_pending_ai" : "human_verified_only";
@@ -529,7 +623,7 @@ async function startServer() {
     }
   });
 
-  app.get("/api/missions/:id/kmz", async (req, res) => {
+  app.get("/api/missions/:id/kmz", requireStrictAuthMiddleware, async (req, res) => {
     try {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
@@ -579,7 +673,7 @@ async function startServer() {
 
   // Direct download: Geoguide 5 Appendix B Draft CSV
   // Direct download: Server-Side Compiled Geoguide 5 Appendix B Official PDF (Typst + SHA-256 Sign-off)
-  app.get("/api/reports/:inspectionId/pdf", async (req, res) => {
+  app.get("/api/reports/:inspectionId/pdf", requireStrictAuthMiddleware, async (req, res) => {
     try {
       const inspectionId = Number(req.params.inspectionId);
       if (!Number.isInteger(inspectionId) || inspectionId <= 0) {
@@ -642,7 +736,7 @@ async function startServer() {
     }
   });
 
-  app.get("/api/reports/:inspectionId/csv", async (req, res) => {
+  app.get("/api/reports/:inspectionId/csv", requireStrictAuthMiddleware, async (req, res) => {
     try {
       const inspectionId = Number(req.params.inspectionId);
       if (!Number.isInteger(inspectionId) || inspectionId <= 0) {
@@ -728,7 +822,7 @@ async function startServer() {
   });
 
   // Direct download: Geoguide 5 Appendix B JSON Archive
-  app.get("/api/reports/:inspectionId/json", async (req, res) => {
+  app.get("/api/reports/:inspectionId/json", requireStrictAuthMiddleware, async (req, res) => {
     try {
       const inspectionId = Number(req.params.inspectionId);
       if (!Number.isInteger(inspectionId) || inspectionId <= 0) {

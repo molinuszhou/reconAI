@@ -5,6 +5,13 @@
 {$SITE_ADDRESS::80} {
   encode zstd gzip
 
+  header {
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "SAMEORIGIN"
+    Referrer-Policy "strict-origin-when-cross-origin"
+    -Server
+  }
+
   # Allow large .las/.ply point clouds and multi-photo photogrammetry uploads
   request_body {
     max_size 250MB

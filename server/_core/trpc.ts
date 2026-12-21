@@ -79,6 +79,7 @@ export function requireEngineeringPermission(permission: PermissionKey) {
   );
 }
 
+export const viewerProcedure = requireEngineeringPermission("canView");
 export const pilotProcedure = requireEngineeringPermission("canFlyAndUpload");
 export const reviewerProcedure = requireEngineeringPermission("canReviewFindings");
 export const rgeProcedure = requireEngineeringPermission("canSignOffRge");
