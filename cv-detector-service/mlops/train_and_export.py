@@ -28,6 +28,9 @@ from typing import Any
 import onnx
 from onnxruntime.quantization import QuantType, quantize_dynamic
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+CV_ROOT = REPO_ROOT / "cv-detector-service"
+
 CLASSES = [
     "siltation",
     "vegetation_intrusion",
@@ -98,7 +101,13 @@ echo "[ReconAI Edge] Built and signed TensorRT engine: ${{ENGINE_OUT}}"
     out_path.chmod(0o755)
 
 
-def export_onnx_and_int8(best_pt: Path, weights_dir: Path, model_version: str, imgsz: int) -> dict[str, Any]:
+def export_onnx_and_int8(
+    best_pt: Path,
+    weights_dir: Path,
+    model_version: str,
+    imgsz: int,
+    promote_active: bool = True,
+) -> dict[str, Any]:
     from ultralytics import YOLO  # type: ignore
 
     model = YOLO(str(best_pt))
@@ -115,7 +124,8 @@ def export_onnx_and_int8(best_pt: Path, weights_dir: Path, model_version: str, i
     fp32_dst = weights_dir / f"{model_version}_fp32.onnx"
     shutil.copy2(exported_path, fp32_dst)
     active_fp32 = weights_dir / "recon_drainage_yolo11_fp32.onnx"
-    shutil.copy2(fp32_dst, active_fp32)
+    if promote_active:
+        shutil.copy2(fp32_dst, active_fp32)
 
     # Strict ONNX graph validation
     onnx_model = onnx.load(str(fp32_dst))
@@ -132,7 +142,8 @@ def export_onnx_and_int8(best_pt: Path, weights_dir: Path, model_version: str, i
         op_types_to_quantize=["MatMul", "Gemm", "Conv"],
     )
     active_int8 = weights_dir / "recon_drainage_yolo11_int8.onnx"
-    shutil.copy2(int8_dst, active_int8)
+    if promote_active:
+        shutil.copy2(int8_dst, active_int8)
     print(f"[Export] Quantized ONNX INT8 OK: {int8_dst} ({int8_dst.stat().st_size / 1e6:.2f} MB)")
 
     return {
@@ -145,18 +156,24 @@ def export_onnx_and_int8(best_pt: Path, weights_dir: Path, model_version: str, i
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Recon AI YOLO11 Fine-Tuning & Edge Export Pipeline")
-    parser.add_argument("--data", type=str, default="/home/ubuntu/reconai/cv-detector-service/datasets/reconai_5class_v1/data.yaml")
-    parser.add_argument("--profile", choices=["cpu-local", "prod-gpu"], default="cpu-local")
+    parser.add_argument("--data", type=str, default=str(CV_ROOT / "datasets" / "reconai_5class_v2" / "data.yaml"))
+    parser.add_argument("--profile", choices=["cpu-local", "prod-gpu", "prod-gpu-v2"], default="cpu-local")
     parser.add_argument("--base-model", type=str, default=None)
     parser.add_argument("--epochs", type=int, default=None)
     parser.add_argument("--imgsz", type=int, default=None)
     parser.add_argument("--batch", type=int, default=None)
     parser.add_argument("--device", type=str, default=None)
     parser.add_argument("--version", type=str, default="recon_drainage_yolo11n_v1")
-    parser.add_argument("--weights-dir", type=str, default="/home/ubuntu/reconai/cv-detector-service/weights")
-    parser.add_argument("--artifacts-dir", type=str, default="/home/ubuntu/reconai/cv-detector-service/artifacts")
+    parser.add_argument("--weights-dir", type=str, default=str(CV_ROOT / "weights"))
+    parser.add_argument("--artifacts-dir", type=str, default=str(CV_ROOT / "artifacts"))
+    parser.add_argument("--min-map50-gate", type=float, default=0.0, help="Block promoting active weights if val mAP50 < gate")
+    parser.add_argument("--force", action="store_true", help="Force overwriting active weights even if mAP50 gate fails")
     args = parser.parse_args()
 
+    copy_paste = 0.0
+    mixup = 0.05
+    close_mosaic = 10
+    cls_weight = 0.5
     if args.profile == "cpu-local":
         base_model = args.base_model or "yolo11n.pt"
         epochs = args.epochs or 12
@@ -164,6 +181,17 @@ def main() -> None:
         batch = args.batch or 16
         device = args.device or "cpu"
         workers = 4
+    elif args.profile == "prod-gpu-v2":
+        base_model = args.base_model or "yolo11s.pt"
+        epochs = args.epochs or 100
+        imgsz = args.imgsz or 640
+        batch = args.batch or 16
+        device = args.device or "0"
+        workers = 8
+        copy_paste = 0.15
+        mixup = 0.10
+        close_mosaic = 15
+        cls_weight = 1.2
     else:
         base_model = args.base_model or "yolo11s.pt"
         epochs = args.epochs or 100
@@ -199,7 +227,10 @@ def main() -> None:
         lr0=0.0025,
         lrf=0.05,
         mosaic=0.8,
-        mixup=0.05,
+        mixup=mixup,
+        copy_paste=copy_paste,
+        close_mosaic=close_mosaic,
+        cls=cls_weight,
         hsv_h=0.015,
         hsv_s=0.4,
         hsv_v=0.35,
@@ -215,20 +246,7 @@ def main() -> None:
     if not best_pt.exists():
         best_pt = save_dir / "weights" / "last.pt"
 
-    # Copy versioned & active PyTorch checkpoints
-    versioned_pt = weights_dir / f"{args.version}.pt"
-    active_pt = weights_dir / "recon_drainage_yolo11.pt"
-    shutil.copy2(best_pt, versioned_pt)
-    shutil.copy2(best_pt, active_pt)
-
-    # Export ONNX FP32 + INT8
-    exported = export_onnx_and_int8(versioned_pt, weights_dir, args.version, imgsz)
-
-    # Emit Jetson Orin NX TensorRT build script
-    trt_script = artifacts_dir / "build_tensorrt_jetson.sh"
-    write_tensorrt_script(trt_script, exported["fp32_path"].name, imgsz)
-
-    # Extract Ultralytics validation summary
+    # Extract Ultralytics validation summary before promotion gate check
     val_metrics: dict[str, Any] = {}
     if hasattr(results, "results_dict") and isinstance(results.results_dict, dict):
         for k, v in results.results_dict.items():
@@ -236,6 +254,29 @@ def main() -> None:
                 val_metrics[str(k)] = round(float(v), 5)
             except Exception:
                 pass
+
+    val_map50 = float(val_metrics.get("metrics/mAP50(B)", 0.0))
+    gate_passed = val_map50 >= args.min_map50_gate or args.force
+
+    # Always archive versioned checkpoint; only overwrite active weights when gate passes
+    versioned_pt = weights_dir / f"{args.version}.pt"
+    active_pt = weights_dir / "recon_drainage_yolo11.pt"
+    shutil.copy2(best_pt, versioned_pt)
+    if gate_passed:
+        shutil.copy2(best_pt, active_pt)
+        print(f"[Gate] Promotion PASSED (val mAP50={val_map50:.4f} >= {args.min_map50_gate:.4f}). Updating active weights.")
+    else:
+        print(
+            f"[Gate] Promotion BLOCKED (val mAP50={val_map50:.4f} < {args.min_map50_gate:.4f}). "
+            f"Versioned checkpoint saved to {versioned_pt}; pass --force to override."
+        )
+
+    # Export ONNX FP32 + INT8 (only overwrite active filenames when promotion gate passes)
+    exported = export_onnx_and_int8(versioned_pt, weights_dir, args.version, imgsz, promote_active=gate_passed)
+
+    # Emit Jetson Orin NX TensorRT build script
+    trt_script = artifacts_dir / "build_tensorrt_jetson.sh"
+    write_tensorrt_script(trt_script, exported["fp32_path"].name, imgsz)
 
     # Build signed model manifest for Cloud Registry & Edge OTA Pull
     manifest = {
