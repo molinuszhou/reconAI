@@ -423,7 +423,7 @@ export async function handleEdgeSyncBatch(payload: EdgeSyncBatchPayload) {
       slopeId: slope.id,
       fileName: f.fileName,
       storageKey: `edge-sync/${payload.deviceUid}/${payload.batchUuid}/${f.fileName}`,
-      imageUrl: `/showcase/03-inspection-vision.png`,
+      imageUrl: `/showcase/channel_crack_8df7c3fc.jpg`,
       sourceType: "drone_upload",
       datasetRef: `edge:${payload.deviceUid}:${f.frameUid}`,
       capturedAt: f.capturedAt,

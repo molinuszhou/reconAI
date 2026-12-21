@@ -51,7 +51,7 @@ const CATEGORY_COLORS: Record<string, string> = {
 export default function AiEdgeConsole() {
   const [activeTab, setActiveTab] = useState<ConsoleTab>("registry");
   const [sandboxImageB64, setSandboxImageB64] = useState<string>("");
-  const [sandboxPreviewUrl, setSandboxPreviewUrl] = useState<string>("/showcase/03-inspection-vision.png");
+  const [sandboxPreviewUrl, setSandboxPreviewUrl] = useState<string>("/showcase/channel_crack_8df7c3fc.jpg");
   const [sandboxEngine, setSandboxEngine] = useState<
     "hybrid_yolo11_yoloe" | "yolo11_onnx_fp32" | "yolo11_onnx_int8" | "yolo11_ultralytics" | "yoloe_11s_open_vocab"
   >("yolo11_onnx_fp32");

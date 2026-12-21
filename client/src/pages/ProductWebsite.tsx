@@ -614,11 +614,11 @@ export default function ProductWebsite() {
               </div>
             </div>
             <div className="lg:col-span-6">
-              <div className="rounded-xl overflow-hidden border border-[#D8E4F2] shadow-md bg-[#081224]">
+              <div className="rounded-xl overflow-hidden border border-[#D8E4F2] shadow-md bg-white p-2">
                 <img
-                  src="/showcase/yoloe11_vlm_benchmark.png"
+                  src="/mlops/benchmark_comparison.png"
                   alt="YOLO11n ONNX + Multimodal VLM Two-Stage Pipeline"
-                  className="w-full h-auto object-cover"
+                  className="w-full h-auto object-contain"
                 />
               </div>
             </div>
