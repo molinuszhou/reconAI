@@ -13,10 +13,10 @@ import {
 } from "lucide-react";
 
 const SIM_SLOPE_FRAMES = [
-  "/manus-storage/public/hk_stepped_channel_4707307e.jpg",
-  "/manus-storage/public/hk_uchannel_veg_91a147aa.jpg",
-  "/manus-storage/public/siltation_channel_19691d46.jpg",
-  "/manus-storage/public/debris_catchpit_aa445e3e.jpg",
+  "/storage/public/hk_stepped_channel_4707307e.jpg",
+  "/storage/public/hk_uchannel_veg_91a147aa.jpg",
+  "/storage/public/siltation_channel_19691d46.jpg",
+  "/storage/public/debris_catchpit_aa445e3e.jpg",
 ];
 
 interface LiveDetectionBox {

@@ -913,7 +913,7 @@ export const appRouter = router({
         const sample = CURATED_SAMPLE_IMAGES.find(s => s.id === input.sampleId);
         if (!sample) throw new Error("Sample image not found");
 
-        const storageKey = sample.imageUrl.replace(/^\/manus-storage\//, "");
+        const storageKey = sample.imageUrl.replace(/^\/(?:storage|manus-storage)\//, "");
         const image = await db.createInspectionImage({
           inspectionId: inspection.id,
           slopeId: inspection.slopeId,
@@ -1335,9 +1335,9 @@ export const appRouter = router({
         const sample =
           CURATED_SAMPLE_IMAGES.find(s => s.id === input?.sampleId) ?? CURATED_SAMPLE_IMAGES[0];
         let resolvedUrl = sample.imageUrl;
-        if (resolvedUrl.startsWith("/manus-storage/")) {
+        if (/^\/(?:storage|manus-storage)\//.test(resolvedUrl)) {
           resolvedUrl = await storageGetSignedUrl(
-            resolvedUrl.replace(/^\/manus-storage\//, ""),
+            resolvedUrl.replace(/^\/(?:storage|manus-storage)\//, ""),
             300
           );
         }

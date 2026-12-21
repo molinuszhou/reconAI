@@ -53,7 +53,9 @@ async function resolveFetchableImageUrl(imageUrl: string, storageKey?: string | 
   }
   const key =
     storageKey ||
-    (imageUrl.startsWith("/manus-storage/") ? imageUrl.replace(/^\/manus-storage\//, "") : null);
+    (/^\/(?:storage|manus-storage)\//.test(imageUrl)
+      ? imageUrl.replace(/^\/(?:storage|manus-storage)\//, "")
+      : null);
   if (key) {
     return storageGetSignedUrl(key, 600);
   }

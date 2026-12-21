@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 
 const LOGO_DARK = "/brand/reconai-horizontal-dark.png";
-const DEMO_VIDEO_URL = "/manus-storage/public/ReconAI_Product_Demo_2min_web_82960655.mp4";
+const DEMO_VIDEO_URL = "/media/ReconAI_Product_Demo_2min.mp4";
 const DEFAULT_WEB3FORMS_KEY = "0f058306-b4dc-4fc3-8a00-0a19944f6767";
 
 function getWeb3FormsKey(): string {

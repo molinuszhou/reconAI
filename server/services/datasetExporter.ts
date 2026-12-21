@@ -231,7 +231,9 @@ async function fetchImageBytesSafe(rec: ExportImageRecord): Promise<Buffer | nul
     if (!url.startsWith("http://") && !url.startsWith("https://")) {
       const key =
         rec.storageKey ||
-        (url.startsWith("/manus-storage/") ? url.replace(/^\/manus-storage\//, "") : null);
+        (/^\/(?:storage|manus-storage)\//.test(url)
+          ? url.replace(/^\/(?:storage|manus-storage)\//, "")
+          : null);
       if (!key) return null;
       url = await storageGetSignedUrl(key, 300);
     }

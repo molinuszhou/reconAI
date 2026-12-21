@@ -521,8 +521,8 @@ async function startServer() {
       const { imageBase64, imageUrl, confThreshold, maxDetections } = req.body ?? {};
       let resolvedUrl: string | undefined =
         typeof imageUrl === "string" && imageUrl.trim() ? imageUrl.trim() : undefined;
-      if (resolvedUrl && resolvedUrl.startsWith("/manus-storage/")) {
-        const key = resolvedUrl.replace(/^\/manus-storage\//, "");
+      if (resolvedUrl && /^\/(?:storage|manus-storage)\//.test(resolvedUrl)) {
+        const key = resolvedUrl.replace(/^\/(?:storage|manus-storage)\//, "");
         resolvedUrl = await storageGetSignedUrl(key, 300);
       }
       const result = await runStage1Detect({

@@ -102,14 +102,14 @@ export async function storagePut(
         ContentType: contentType,
       }),
     );
-    return { key, url: `/manus-storage/${key}` };
+    return { key, url: `/storage/${key}` };
   }
 
   if (mode === "local_disk") {
     const absPath = path.join(getLocalStorageRoot(), key);
     fs.mkdirSync(path.dirname(absPath), { recursive: true });
     fs.writeFileSync(absPath, bodyBuf);
-    return { key, url: `/manus-storage/${key}` };
+    return { key, url: `/storage/${key}` };
   }
 
   // Manus Forge presigned PUT
@@ -157,7 +157,8 @@ export async function storagePutPrivate(
 
 export async function storageGet(relKey: string): Promise<{ key: string; url: string }> {
   const key = normalizeKey(relKey);
-  return { key, url: `/manus-storage/${key}` };
+  const prefix = getStorageBackendMode() === "manus_forge" ? "/manus-storage/" : "/storage/";
+  return { key, url: `${prefix}${key}` };
 }
 
 export async function storageGetSignedUrl(
@@ -175,7 +176,7 @@ export async function storageGetSignedUrl(
   }
 
   if (mode === "local_disk") {
-    return `/manus-storage/${key}`;
+    return `/storage/${key}`;
   }
 
   const { forgeUrl, forgeKey } = getForgeConfig();
@@ -221,7 +222,7 @@ export async function storageCreatePresignedPutUrl(
     return {
       key,
       uploadUrl,
-      publicUrl: `/manus-storage/${key}`,
+      publicUrl: `/storage/${key}`,
       mode,
       expiresSeconds: clamped,
     };
@@ -250,7 +251,7 @@ export async function storageCreatePresignedPutUrl(
   return {
     key,
     uploadUrl: null,
-    publicUrl: `/manus-storage/${key}`,
+    publicUrl: `/storage/${key}`,
     mode,
     expiresSeconds: clamped,
   };
