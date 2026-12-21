@@ -255,7 +255,7 @@ export async function ensureDefaultOrgsAndUsers(): Promise<void> {
     {
       openId: "local_rge_lin",
       name: "林国栋 (RGE)",
-      email: "rge@reconai.hk",
+      email: "rge@reconaigeo.com",
       role: "admin",
       engineeringRole: "rge",
       rgeLicenseNo: "RGE-HK-2041",
@@ -264,7 +264,7 @@ export async function ensureDefaultOrgsAndUsers(): Promise<void> {
     {
       openId: "local_admin_zhou",
       name: "周妙林 (Admin)",
-      email: "admin@reconai.hk",
+      email: "admin@reconaigeo.com",
       role: "admin",
       engineeringRole: "admin",
       rgeLicenseNo: null,
@@ -273,7 +273,7 @@ export async function ensureDefaultOrgsAndUsers(): Promise<void> {
     {
       openId: "local_inspector_chan",
       name: "陈志强 (Inspector)",
-      email: "inspector@reconai.hk",
+      email: "inspector@reconaigeo.com",
       role: "user",
       engineeringRole: "inspector",
       rgeLicenseNo: null,
@@ -282,7 +282,7 @@ export async function ensureDefaultOrgsAndUsers(): Promise<void> {
     {
       openId: "local_pilot_lam",
       name: "林伟杰 (CAD Pilot)",
-      email: "pilot@reconai.hk",
+      email: "pilot@reconaigeo.com",
       role: "user",
       engineeringRole: "pilot",
       rgeLicenseNo: "CAD-SUA-ADV-882",
@@ -291,7 +291,7 @@ export async function ensureDefaultOrgsAndUsers(): Promise<void> {
     {
       openId: "local_viewer_owner",
       name: "屋苑业主代表 (Viewer)",
-      email: "viewer@reconai.hk",
+      email: "viewer@reconaigeo.com",
       role: "user",
       engineeringRole: "viewer",
       rgeLicenseNo: null,
@@ -313,6 +313,11 @@ export async function ensureDefaultOrgsAndUsers(): Promise<void> {
         rgeLicenseNo: acc.rgeLicenseNo,
         passwordHash: hashPassword(acc.password),
       });
+    } else if (found[0].email?.toLowerCase().endsWith("@reconai.hk")) {
+      await db
+        .update(users)
+        .set({ email: acc.email })
+        .where(eq(users.openId, acc.openId));
     }
   }
 }

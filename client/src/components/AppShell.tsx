@@ -56,7 +56,7 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
   const [mobileOpen, setMobileOpen] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showJobsDrawer, setShowJobsDrawer] = useState(false);
-  const [email, setEmail] = useState("rge@reconai.hk");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
   const { locale, setLocale, t } = useI18n();
@@ -150,7 +150,7 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
                 required
                 value={email}
                 onChange={e => setEmail(e.target.value)}
-                placeholder="name@reconai.hk"
+                placeholder="name@reconaigeo.com"
                 className="w-full px-3 py-2.5 rounded-lg border border-[#244474] bg-[#081224] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#0382F9]"
               />
             </div>
@@ -497,7 +497,7 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
                     type="email"
                     value={email}
                     onChange={e => setEmail(e.target.value)}
-                    placeholder="rge@reconai.hk"
+                    placeholder="rge@reconaigeo.com"
                     className="px-2.5 py-1.5 rounded border border-[#CBD5E1]"
                   />
                   <input
@@ -512,7 +512,7 @@ export function AppShell({ title, subtitle, badge, actions, children }: AppShell
                   <span className="text-[10px] text-[#526275]">
                     {session?.requireAuth
                       ? "已启用强制鉴权（REQUIRE_AUTH=true）"
-                      : "预置测试账号：rge / admin / inspector / pilot / viewer @reconai.hk"}
+                      : "预置测试账号：rge / admin / inspector / pilot / viewer @reconaigeo.com"}
                   </span>
                   <button
                     type="submit"

@@ -13,11 +13,11 @@
 - **认证与权限矩阵**：新增 `server/services/authRbac.ts`（scrypt 密码加盐哈希、HMAC JWT HttpOnly Cookie `reconai_local_session`、5 角色权限校验）以及 `server/_core/trpc.ts` 中的 `pilotProcedure`、`reviewerProcedure`、`rgeProcedure`、`orgAdminProcedure` 路由守卫。
 - **前端入口**：在 `client/src/components/AppShell.tsx` 顶栏新增身份徽章与多角色登录/切换弹窗。
 - **内置演示账号（统一密码：`ReconAI@2026`）**：
-  - `rge@reconai.hk`（香港注册岩土工程师 RGE，牌照 `RGE-HK-2041`，拥有最终报告签核与加密归档权）
-  - `admin@reconai.hk`（机构管理员，全量配置与批量导入权）
-  - `inspector@reconai.hk`（巡检复核员，缺陷人工复核权）
-  - `pilot@reconai.hk`（外业飞手，航线执飞与影像上传权）
-  - `viewer@reconai.hk`（业主/只读观察员，无写操作权限）
+  - `rge@reconaigeo.com`（香港注册岩土工程师 RGE，牌照 `RGE-HK-2041`，拥有最终报告签核与加密归档权）
+  - `admin@reconaigeo.com`（机构管理员，全量配置与批量导入权）
+  - `inspector@reconaigeo.com`（巡检复核员，缺陷人工复核权）
+  - `pilot@reconaigeo.com`（外业飞手，航线执飞与影像上传权）
+  - `viewer@reconaigeo.com`（业主/只读观察员，无写操作权限）
 
 ### 2. MySQL 持久化异步任务队列与实时进度抽屉
 - 新增 `asyncJobs` 数据表及 `server/services/jobQueue.ts` 有界并发 worker（支持自动重试、进度百分比、错误堆栈保留与状态持久化）。
