@@ -531,3 +531,202 @@ export async function handleEdgeSyncBatch(payload: EdgeSyncBatchPayload) {
     pdpoRedactedCount: totalPdpo,
   };
 }
+
+// =============================================================================
+// Recon Sentinel-D — Non-Drilling 60 GHz Millimeter-Wave Drainage Node Telemetry
+// =============================================================================
+
+export interface SentinelTelemetryPayload {
+  nodeUid: string;
+  slopeNo: string;
+  drainagePoint: string;
+  waterLevelMm: number;
+  siltDepthMm: number;
+  batteryMv: number;
+  rainfallMmHr: number;
+  rssiDbm: number;
+  observedAt?: string;
+}
+
+export type SentinelSeverity = "normal" | "watch" | "critical_blockage";
+
+export interface SentinelAlertRecord extends SentinelTelemetryPayload {
+  alertId: string;
+  observedAt: string;
+  severity: SentinelSeverity;
+  falseAlarmSuppressed: boolean;
+  recommendedAction: "keep_monitoring" | "rain_correlated_watch" | "dispatch_drone_verification";
+  reason: string;
+  matchedSlopeId: number | null;
+}
+
+export function evaluateSentinelTelemetry(payload: SentinelTelemetryPayload): {
+  severity: SentinelSeverity;
+  falseAlarmSuppressed: boolean;
+  recommendedAction: "keep_monitoring" | "rain_correlated_watch" | "dispatch_drone_verification";
+  reason: string;
+} {
+  const { waterLevelMm, siltDepthMm, rainfallMmHr } = payload;
+
+  // Severe sustained backwater or heavy siltation -> always escalate to drone visual verification
+  if (waterLevelMm >= 140 || siltDepthMm >= 95 || (waterLevelMm >= 95 && siltDepthMm >= 60)) {
+    return {
+      severity: "critical_blockage",
+      falseAlarmSuppressed: false,
+      recommendedAction: "dispatch_drone_verification",
+      reason:
+        waterLevelMm >= 140
+          ? `检测到异常壅水 ${waterLevelMm} mm（超过 140 mm 溢流阈值），建议派飞无人机复核渠段。`
+          : `检测到持续淤积 ${siltDepthMm} mm / 水位 ${waterLevelMm} mm，疑似截水沟堵塞，建议精准派飞核验。`,
+    };
+  }
+
+  // Moderate spike during active heavy rain (> 30 mm/hr) -> suppress single-sensor false alarm
+  if (waterLevelMm >= 70 && rainfallMmHr >= 30 && siltDepthMm < 55) {
+    return {
+      severity: "watch",
+      falseAlarmSuppressed: true,
+      recommendedAction: "rain_correlated_watch",
+      reason: `水位升至 ${waterLevelMm} mm，但同期降雨达 ${rainfallMmHr} mm/hr 且淤积较低 (${siltDepthMm} mm)，已由天文台雨量联动抑制误报，保持高频观测。`,
+    };
+  }
+
+  if (waterLevelMm >= 75 || siltDepthMm >= 55) {
+    return {
+      severity: "watch",
+      falseAlarmSuppressed: false,
+      recommendedAction: "rain_correlated_watch",
+      reason: `轻微水位或淤积上升（水位 ${waterLevelMm} mm / 淤积 ${siltDepthMm} mm），已提升采样频率至 1 min/次。`,
+    };
+  }
+
+  return {
+    severity: "normal",
+    falseAlarmSuppressed: false,
+    recommendedAction: "keep_monitoring",
+    reason: `排水断面畅通（水位 ${waterLevelMm} mm / 淤积 ${siltDepthMm} mm），维持低功耗值守。`,
+  };
+}
+
+const SENTINEL_BUFFER_LIMIT = 40;
+const sentinelAlertsBuffer: SentinelAlertRecord[] = [
+  {
+    alertId: "SNT-SEED-11SW-01",
+    nodeUid: "SENTINEL-HK-11SW-01",
+    slopeNo: "11SW-A/C142",
+    drainagePoint: "Crest U-Channel Turn (CEDD C2409K)",
+    waterLevelMm: 22,
+    siltDepthMm: 18,
+    batteryMv: 3580,
+    rainfallMmHr: 4.5,
+    rssiDbm: -88,
+    observedAt: "2026-12-21T08:15:00.000Z",
+    severity: "normal",
+    falseAlarmSuppressed: false,
+    recommendedAction: "keep_monitoring",
+    reason: "排水断面畅通（水位 22 mm / 淤积 18 mm），维持低功耗值守。",
+    matchedSlopeId: null,
+  },
+  {
+    alertId: "SNT-SEED-11SE-02",
+    nodeUid: "SENTINEL-HK-11SE-02",
+    slopeNo: "11SE-D/FR18",
+    drainagePoint: "Catchpit Grate Type-G (CEDD C2405/1A)",
+    waterLevelMm: 86,
+    siltDepthMm: 34,
+    batteryMv: 3540,
+    rainfallMmHr: 42.0,
+    rssiDbm: -93,
+    observedAt: "2026-12-21T08:40:00.000Z",
+    severity: "watch",
+    falseAlarmSuppressed: true,
+    recommendedAction: "rain_correlated_watch",
+    reason: "水位升至 86 mm，但同期降雨达 42 mm/hr 且淤积较低 (34 mm)，已由天文台雨量联动抑制误报，保持高频观测。",
+    matchedSlopeId: null,
+  },
+];
+
+export function listRecentSentinelAlerts(limit = 20): SentinelAlertRecord[] {
+  return sentinelAlertsBuffer.slice(0, Math.max(1, Math.min(limit, SENTINEL_BUFFER_LIMIT)));
+}
+
+export async function handleSentinelTelemetry(payload: SentinelTelemetryPayload): Promise<{
+  ok: true;
+  alert: SentinelAlertRecord;
+  recommendedAction: SentinelAlertRecord["recommendedAction"];
+  matchedSlopeId: number | null;
+  dispatchHint: {
+    route: string;
+    slopeNo: string;
+    drainagePoint: string;
+  } | null;
+}> {
+  const evalResult = evaluateSentinelTelemetry(payload);
+  let matchedSlopeId: number | null = null;
+  try {
+    const slopes = await db.listSlopes();
+    const matched = slopes.find(s => s.slopeNo.toUpperCase() === payload.slopeNo.trim().toUpperCase());
+    matchedSlopeId = matched?.id ?? null;
+  } catch {
+    matchedSlopeId = null;
+  }
+
+  const stamp = new Date().toISOString();
+  const alert: SentinelAlertRecord = {
+    ...payload,
+    observedAt: payload.observedAt || stamp,
+    alertId: `SNT-${Date.now().toString(36).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`,
+    severity: evalResult.severity,
+    falseAlarmSuppressed: evalResult.falseAlarmSuppressed,
+    recommendedAction: evalResult.recommendedAction,
+    reason: evalResult.reason,
+    matchedSlopeId,
+  };
+
+  sentinelAlertsBuffer.unshift(alert);
+  if (sentinelAlertsBuffer.length > SENTINEL_BUFFER_LIMIT) {
+    sentinelAlertsBuffer.length = SENTINEL_BUFFER_LIMIT;
+  }
+
+  if (evalResult.severity !== "normal") {
+    try {
+      await db.createAuditLog({
+        entityType: "mission",
+        entityId: matchedSlopeId ?? 0,
+        action: "SENTINEL_D_ANOMALY_TRIGGER",
+        actorName: payload.nodeUid,
+        actorRole: "Recon Sentinel-D 60GHz Radar Node",
+        modelVersion: "sentinel-d-fw-1.0",
+        afterJson: {
+          alertId: alert.alertId,
+          slopeNo: alert.slopeNo,
+          drainagePoint: alert.drainagePoint,
+          severity: alert.severity,
+          waterLevelMm: alert.waterLevelMm,
+          siltDepthMm: alert.siltDepthMm,
+          rainfallMmHr: alert.rainfallMmHr,
+          falseAlarmSuppressed: alert.falseAlarmSuppressed,
+          recommendedAction: alert.recommendedAction,
+        },
+        notes: `[Sentinel-D] ${alert.slopeNo} ${alert.drainagePoint}: ${alert.reason}`,
+      });
+    } catch {
+      // Allow stateless unit/bench calls when DB is not connected
+    }
+  }
+
+  return {
+    ok: true,
+    alert,
+    recommendedAction: alert.recommendedAction,
+    matchedSlopeId,
+    dispatchHint:
+      evalResult.recommendedAction === "dispatch_drone_verification"
+        ? {
+            route: "/flight-control",
+            slopeNo: alert.slopeNo,
+            drainagePoint: alert.drainagePoint,
+          }
+        : null,
+  };
+}

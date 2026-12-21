@@ -1,0 +1,6 @@
+# Copy this file to `local.properties` (git-ignored) before opening in Android Studio or running Gradle.
+# Never commit real DJI App Keys or signing secrets to Git.
+
+sdk.dir=C:\\Users\\YOUR_USER\\AppData\\Local\\Android\\Sdk
+DJI_API_KEY=REPLACE_WITH_YOUR_DJI_MSDK_V5_APP_KEY
+RECON_AI_BASE_URL=https://www.reconaigeo.com

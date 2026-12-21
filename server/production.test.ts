@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   computeSignoffHash,
+  extractSessionTokenFromRequest,
   hashPassword,
   hasRolePermission,
   verifyPassword,
@@ -9,7 +10,13 @@ import { extractDjiExifMetadata } from "./services/exifExtractor";
 import { validateHkAirspaceAndCollision } from "./services/hkAirspaceCad";
 import { generateAppendixBPdfBuffer } from "./services/appendixBPdf";
 import { djiMqttBridge } from "./services/djiMqttBridge";
-import { EDGE_API_KEY, verifyEdgeApiKey } from "./services/edgeSyncService";
+import {
+  EDGE_API_KEY,
+  evaluateSentinelTelemetry,
+  verifyEdgeApiKey,
+} from "./services/edgeSyncService";
+import { appRouter } from "./routers";
+import type { Request } from "express";
 import type { Finding, Inspection, InspectionImage, Slope } from "../drizzle/schema";
 
 describe("Recon AI Production-Grade Upgrades (P0/P1/P2)", () => {
@@ -184,5 +191,81 @@ describe("Recon AI Production-Grade Upgrades (P0/P1/P2)", () => {
     expect(verifyEdgeApiKey("invalid-edge-key")).toBe(false);
     expect(verifyEdgeApiKey(undefined)).toBe(false);
     expect(verifyEdgeApiKey("")).toBe(false);
+  });
+
+  it("7. Strict auth mode (REQUIRE_AUTH=true) blocks anonymous reads, inquiries.list, and switchRole; extracts Bearer JWT", async () => {
+    const bearerReq = {
+      headers: { authorization: "Bearer test-jwt-token-123" },
+    } as unknown as Request;
+    expect(extractSessionTokenFromRequest(bearerReq)).toBe("test-jwt-token-123");
+
+    const cookieReq = {
+      headers: { cookie: "foo=bar; reconai_local_session=cookie-jwt-456" },
+    } as unknown as Request;
+    expect(extractSessionTokenFromRequest(cookieReq)).toBe("cookie-jwt-456");
+
+    const prev = process.env.REQUIRE_AUTH;
+    process.env.REQUIRE_AUTH = "true";
+    try {
+      const caller = appRouter.createCaller({
+        req: { headers: {} } as Request,
+        res: {} as never,
+        user: null,
+      });
+      await expect(caller.dashboard.summary()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+      await expect(caller.inquiries.list({ limit: 5 })).rejects.toMatchObject({
+        code: "UNAUTHORIZED",
+      });
+      await expect(caller.auth.switchRole({ role: "rge" })).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
+    } finally {
+      if (prev === undefined) delete process.env.REQUIRE_AUTH;
+      else process.env.REQUIRE_AUTH = prev;
+    }
+  });
+
+  it("8. Recon Sentinel-D evaluator handles normal monitoring, rain-correlated false-alarm suppression, and blockage dispatch", () => {
+    const normal = evaluateSentinelTelemetry({
+      nodeUid: "SENTINEL-01",
+      slopeNo: "11SW-A/C142",
+      drainagePoint: "Crest U-Channel",
+      waterLevelMm: 20,
+      siltDepthMm: 15,
+      batteryMv: 3580,
+      rainfallMmHr: 2,
+      rssiDbm: -86,
+    });
+    expect(normal.severity).toBe("normal");
+    expect(normal.falseAlarmSuppressed).toBe(false);
+    expect(normal.recommendedAction).toBe("keep_monitoring");
+
+    const rainWatch = evaluateSentinelTelemetry({
+      nodeUid: "SENTINEL-02",
+      slopeNo: "11SE-D/FR18",
+      drainagePoint: "Catchpit Grate",
+      waterLevelMm: 88,
+      siltDepthMm: 30,
+      batteryMv: 3540,
+      rainfallMmHr: 45,
+      rssiDbm: -92,
+    });
+    expect(rainWatch.severity).toBe("watch");
+    expect(rainWatch.falseAlarmSuppressed).toBe(true);
+    expect(rainWatch.recommendedAction).toBe("rain_correlated_watch");
+
+    const critical = evaluateSentinelTelemetry({
+      nodeUid: "SENTINEL-03",
+      slopeNo: "11SW-D/C241",
+      drainagePoint: "Berm Channel",
+      waterLevelMm: 168,
+      siltDepthMm: 102,
+      batteryMv: 3520,
+      rainfallMmHr: 58,
+      rssiDbm: -91,
+    });
+    expect(critical.severity).toBe("critical_blockage");
+    expect(critical.falseAlarmSuppressed).toBe(false);
+    expect(critical.recommendedAction).toBe("dispatch_drone_verification");
   });
 });

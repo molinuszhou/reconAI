@@ -19,11 +19,31 @@
    - 通过 `MediaDataCenter.liveStreamManager` 将大疆主镜头画面按 RTSP / RTMP 实时推流至现场 **MediaMTX** 网关，自动转封装为 **WebRTC (WHEP)** 低延迟流供 Recon AI 门户与独立飞控端实时监看。
 
 4. **Recon AI 服务端双向同步 (`data/ReconAiApiClient.kt`)**
+   - `POST /api/auth/login` — 使用工程账号换取 HS256 JWT，OkHttp 拦截器自动附加 `Authorization: Bearer <token>`（兼容服务端 `REQUIRE_AUTH=true`）
    - `GET /api/rtk/config` — 同步香港 SatRef NTRIP 配置
    - `GET /api/stream/config` — 同步 WebRTC / RTSP / RTMP 推流地址与画质
    - `GET /api/slopes/{id}/vectors/geojson` — 拉取三维水渠/出水口矢量
    - `GET /api/missions/{id}/kmz` — 拉取法向偏置 WPML `.kmz` 航线包
    - `POST /api/trpc/flightControl.dispatchCommand` — 回传现场自检、执飞与遥测审计日志
+
+## 本地构建与调试（Android Studio / Gradle）
+
+1. 复制 `local.properties.example` 为 `local.properties`（已在 `.gitignore` 中忽略，切勿提交真实 Key）：
+
+   ```properties
+   sdk.dir=C:\\Users\\YOUR_USER\\AppData\\Local\\Android\\Sdk
+   DJI_API_KEY=<你的 DJI Developer Portal MSDK v5 App Key>
+   RECON_AI_BASE_URL=https://www.reconaigeo.com
+   ```
+
+2. `app/build.gradle.kts` 会自动读取环境变量或 `local.properties` 中的 `DJI_API_KEY` 与 `RECON_AI_BASE_URL`（默认 `https://www.reconaigeo.com`）。
+3. 使用 Android Studio Ladybug+ 打开 `mobile-pilot-app/`，连接 DJI RC Plus / RC Pro Enterprise（或安装 APK 至遥控器）执行 `Sync Project with Gradle Files` → `Build APK(s)`。
+4. 命令行构建（本机安装 Gradle 8.7+ 与 Android SDK 35 后）：
+
+   ```bash
+   cd mobile-pilot-app
+   gradle :app:assembleDebug
+   ```
 
 ## 现场 MediaMTX 低延迟图传链路参考（RTSP → WebRTC WHEP）
 

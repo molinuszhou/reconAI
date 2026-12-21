@@ -1,8 +1,29 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application") version "8.6.1"
     id("org.jetbrains.kotlin.android") version "2.0.20"
     id("org.jetbrains.kotlin.plugin.compose") version "2.0.20"
 }
+
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+val reconBaseUrl: String = (
+    System.getenv("RECON_AI_BASE_URL")
+        ?: localProps.getProperty("RECON_AI_BASE_URL")
+        ?: "https://www.reconaigeo.com"
+).trim().trimEnd('/')
+
+val djiApiKey: String = (
+    System.getenv("DJI_API_KEY")
+        ?: localProps.getProperty("DJI_API_KEY")
+        ?: "REPLACE_WITH_YOUR_DJI_MSDK_V5_APP_KEY"
+).trim()
 
 android {
     namespace = "hk.reconai.fieldpilot"
@@ -12,16 +33,26 @@ android {
         applicationId = "hk.reconai.fieldpilot"
         minSdk = 26 // Android 8.0+ (Compatible with DJI RC Plus & DJI RC Pro Enterprise)
         targetSdk = 34
-        versionCode = 15
-        versionName = "1.5.0-cesium-msdk5"
+        versionCode = 16
+        versionName = "1.0.0-msdk5"
 
-        // Configure your Recon AI Server URL (Cloud / Local Field Laptop)
-        buildConfigField("String", "RECON_AI_BASE_URL", "\"https://your-reconai-server.example.com\"")
-        // Replace with your DJI Developer Portal App Key for MSDK v5
-        manifestPlaceholders["DJI_API_KEY"] = "REPLACE_WITH_YOUR_DJI_MSDK_V5_APP_KEY"
+        // Configure your Recon AI Server URL via local.properties or RECON_AI_BASE_URL env var
+        buildConfigField("String", "RECON_AI_BASE_URL", "\"$reconBaseUrl\"")
+        // Replace via local.properties or DJI_API_KEY env var for DJI MSDK v5
+        manifestPlaceholders["DJI_API_KEY"] = djiApiKey
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 

@@ -34,18 +34,61 @@ data class TelemetryPayload(
 
 /**
  * HTTP Client syncing the DJI RC Plus / Android Field Pilot App with Recon AI Portal:
+ * - POST /api/auth/login                   (Issues signed HS256 JWT for REQUIRE_AUTH=true)
  * - GET  /api/slopes/{id}/vectors/geojson  (3D extracted drainage vectors)
  * - GET  /api/missions/{id}/kmz            (DJI WPML 1.0.2 mission archive)
  * - POST /api/trpc/flightControl.dispatchCommand (Real-time flight control & audit log sync)
  */
 class ReconAiApiClient(private val baseUrl: String) {
 
+    @Volatile
+    private var bearerToken: String? = null
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
+        .addInterceptor { chain ->
+            val original = chain.request()
+            val token = bearerToken
+            val req = if (!token.isNullOrBlank() && original.header("Authorization") == null) {
+                original.newBuilder()
+                    .header("Authorization", "Bearer $token")
+                    .build()
+            } else {
+                original
+            }
+            chain.proceed(req)
+        }
         .build()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+
+    fun setAuthToken(token: String?) {
+        bearerToken = token?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    /** Authenticate with Recon AI backend and cache the signed Bearer JWT for subsequent requests */
+    suspend fun login(email: String, password: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("email", email.trim())
+                put("password", password)
+            }
+            val req = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/auth/login")
+                .post(body.toString().toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) error("HTTP ${resp.code} login failed: $raw")
+                val obj = JSONObject(raw)
+                val token = obj.optString("token", "")
+                if (token.isBlank()) error("Missing JWT token in /api/auth/login response")
+                setAuthToken(token)
+                token
+            }
+        }
+    }
 
     /** Download RFC 7946 3D GeoJSON vectors for overlay or verification */
     suspend fun fetchSlopeVectorsGeoJson(slopeId: Int): Result<String> = withContext(Dispatchers.IO) {

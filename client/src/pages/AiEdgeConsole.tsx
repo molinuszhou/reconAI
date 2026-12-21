@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
+import { Link } from "wouter";
 import { AppShell } from "@/components/AppShell";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -60,6 +61,7 @@ export default function AiEdgeConsole() {
   const utils = trpc.useUtils();
   const mlQuery = trpc.mlOps.overview.useQuery(undefined, { refetchInterval: 20_000 });
   const edgeQuery = trpc.edge.fleetOverview.useQuery(undefined, { refetchInterval: 15_000 });
+  const sentinelQuery = trpc.edge.sentinelAlerts.useQuery({ limit: 12 }, { refetchInterval: 15_000 });
 
   const syncMut = trpc.mlOps.syncArtifacts.useMutation({
     onSuccess: res => {
@@ -106,6 +108,14 @@ export default function AiEdgeConsole() {
     onError: err => toast.error(err.message),
   });
 
+  const sentinelSimMut = trpc.edge.simulateSentinelTrigger.useMutation({
+    onSuccess: res => {
+      toast.success(`Sentinel-D 触发 ${res.alert.severity.toUpperCase()}：${res.alert.reason}`);
+      utils.edge.sentinelAlerts.invalidate();
+    },
+    onError: err => toast.error(err.message),
+  });
+
   const models = mlQuery.data?.models ?? [];
   const cvHealth = mlQuery.data?.cvHealth;
   const benchmark = mlQuery.data?.benchmark as {
@@ -143,6 +153,12 @@ export default function AiEdgeConsole() {
   const activeModel = useMemo(() => models.find(m => m.status === "active") ?? models[0], [models]);
   const nodes = edgeQuery.data?.nodes ?? [];
   const batches = edgeQuery.data?.batches ?? [];
+  const sentinelAlerts = sentinelQuery.data ?? [];
+  const primaryPerClass = useMemo(() => {
+    const engines = benchmark?.engines ?? [];
+    const target = engines.find(e => e.engine_id === "yolo11n_onnx_fp32") ?? engines[0];
+    return target?.metrics.per_class ?? null;
+  }, [benchmark]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -491,6 +507,82 @@ export default function AiEdgeConsole() {
                   className="w-full max-w-4xl mx-auto rounded border border-slate-100"
                 />
               </div>
+
+              {/* 5-Class Long-Tail Data Readiness & Active-Learning Loop */}
+              <div className="bg-white rounded-lg border border-[#D8E4F2] overflow-hidden">
+                <div className="px-4 py-3 bg-[#0D1C34] text-white flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-bold">5 类缺陷长尾样本就绪度与主动学习闭环（M10–M27）</div>
+                    <div className="text-[11px] text-slate-300 font-mono">
+                      生产目标：每类真实无人机样本 ≥ 500 张 · 少样本类别（Test GT &lt; 20 框）已高亮提示
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href="/api/datasets/export/yolo11.zip?scope=human_verified_only&hardNegatives=1"
+                      className="px-2.5 py-1.5 rounded bg-[#0382F9] hover:bg-[#026BD0] text-white text-[11px] font-semibold"
+                    >
+                      导出 YOLO11 复核包 (.zip)
+                    </a>
+                    <a
+                      href="/api/datasets/export/coco.json?scope=human_verified_only&hardNegatives=1"
+                      className="px-2.5 py-1.5 rounded bg-[#102342] hover:bg-[#193561] border border-[#244474] text-[#38BDF8] text-[11px] font-semibold"
+                    >
+                      导出 COCO JSON
+                    </a>
+                  </div>
+                </div>
+                <div className="p-4 space-y-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3">
+                    {Object.entries(CATEGORY_ZH).map(([key, label]) => {
+                      const stat = primaryPerClass?.[key];
+                      const gtBoxes = stat?.gt_boxes ?? 0;
+                      const ap50 = stat ? stat.ap50 * 100 : 0;
+                      const isLongTail = gtBoxes < 20;
+                      return (
+                        <div
+                          key={key}
+                          className={`rounded-lg border p-3 ${
+                            isLongTail
+                              ? "border-amber-300 bg-amber-50/60"
+                              : "border-emerald-200 bg-emerald-50/40"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[11px] font-bold text-[#081224] truncate">{label}</span>
+                            <span
+                              className={`text-[9px] font-mono px-1.5 py-0.5 rounded shrink-0 ${
+                                isLongTail
+                                  ? "bg-amber-200/80 text-amber-900"
+                                  : "bg-emerald-200/80 text-emerald-900"
+                              }`}
+                            >
+                              {isLongTail ? "长尾待补" : "基准较足"}
+                            </span>
+                          </div>
+                          <div className="mt-2 flex items-baseline justify-between font-mono">
+                            <span className="text-lg font-bold text-[#081224]">{gtBoxes} 框</span>
+                            <span className="text-xs text-[#0382F9] font-semibold">AP@50 {ap50.toFixed(1)}%</span>
+                          </div>
+                          <div className="mt-1.5 h-1.5 rounded-full bg-white/80 overflow-hidden">
+                            <div
+                              className={isLongTail ? "h-full bg-amber-500" : "h-full bg-emerald-600"}
+                              style={{ width: `${Math.min(100, Math.max(4, (gtBoxes / 100) * 100))}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <pre className="text-[11px] font-mono bg-[#050C18] text-slate-200 p-3 rounded border border-[#1A3154] overflow-x-auto leading-relaxed">
+{`# 1. 合并真机人工复核导出包 + 训练集平衡过采样（自动输出 dataset_readiness_report.json）
+python cv-detector-service/mlops/dataset_builder.py --ingest-export reconai_export_hk_verified.zip --commercial-only --min-class-train-boxes 150
+
+# 2. GPU 生产级 YOLO11s 训练 + mAP@50 回归门禁保护
+python cv-detector-service/mlops/train_and_export.py --data cv-detector-service/datasets/reconai_5class_v2/data.yaml --profile prod-gpu-v2 --version recon_drainage_yolo11s_v2 --min-map50-gate 0.35`}
+                  </pre>
+                </div>
+              </div>
             </>
           ) : (
             <div className="bg-white rounded-lg border border-[#D8E4F2] p-8 text-center text-sm text-[#526275]">
@@ -717,6 +809,87 @@ export default function AiEdgeConsole() {
 # 2. 启动无 PyTorch 机载边缘容器（SQLite WAL 断网缓存 + 端侧 PDPO 脱敏 + 幂等回传）
 docker compose -f edge-runtime/docker-compose.edge.yml up -d`}
             </pre>
+          </div>
+
+          {/* Recon Sentinel-D 60GHz Radar -> Drone Dispatch Integration */}
+          <div className="bg-white rounded-lg border border-[#D8E4F2] overflow-hidden">
+            <div className="px-4 py-3 bg-[#0D1C34] text-white flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-2 text-sm font-bold">
+                  <Radio className="w-4 h-4 text-[#38BDF8]" />
+                  <span>Recon Sentinel-D 空地联动哨兵告警（60 GHz 毫米波水位雷达 · 免打孔夹具）</span>
+                </div>
+                <div className="text-[11px] text-slate-300 font-mono mt-0.5">
+                  POST /api/sentinel/telemetry (X-ReconAI-Edge-Key) · 联动香港天文台雨量抑制单传感器误报，严重壅水自动推荐无人机复核
+                </div>
+              </div>
+              <button
+                onClick={() => sentinelSimMut.mutate({})}
+                disabled={sentinelSimMut.isPending}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold transition-colors"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                <span>{sentinelSimMut.isPending ? "模拟上报中..." : "模拟暴雨堵塞触发复核"}</span>
+              </button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="bg-[#F4F8FC] text-[#526275] border-b border-[#D8E4F2]">
+                  <tr>
+                    <th className="text-left px-4 py-2.5">节点 / 斜坡点位</th>
+                    <th className="text-right px-3 py-2.5">水位 (mm)</th>
+                    <th className="text-right px-3 py-2.5">淤积 (mm)</th>
+                    <th className="text-right px-3 py-2.5">同期雨量</th>
+                    <th className="text-left px-3 py-2.5">分级判定</th>
+                    <th className="text-left px-3 py-2.5">原因与联动建议</th>
+                    <th className="text-right px-4 py-2.5">操作</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {sentinelAlerts.map(a => (
+                    <tr key={a.alertId} className="hover:bg-[#F8FBFF]">
+                      <td className="px-4 py-2.5">
+                        <div className="font-mono font-semibold text-[#081224]">{a.nodeUid}</div>
+                        <div className="text-[11px] text-[#526275]">
+                          {a.slopeNo} · {a.drainagePoint}
+                        </div>
+                      </td>
+                      <td className="text-right px-3 py-2.5 font-mono font-semibold">{a.waterLevelMm}</td>
+                      <td className="text-right px-3 py-2.5 font-mono">{a.siltDepthMm}</td>
+                      <td className="text-right px-3 py-2.5 font-mono text-[#0284C7]">{a.rainfallMmHr} mm/h</td>
+                      <td className="px-3 py-2.5">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border ${
+                            a.severity === "critical_blockage"
+                              ? "bg-rose-50 text-rose-700 border-rose-200"
+                              : a.severity === "watch"
+                                ? "bg-amber-50 text-amber-800 border-amber-200"
+                                : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          }`}
+                        >
+                          {a.severity}
+                          {a.falseAlarmSuppressed ? " · 误报已抑制" : ""}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 text-[11px] text-[#334155] max-w-sm">{a.reason}</td>
+                      <td className="text-right px-4 py-2.5">
+                        {a.recommendedAction === "dispatch_drone_verification" ? (
+                          <Link
+                            href="/flight-control"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0382F9] hover:bg-[#026BD0] text-white text-[11px] font-medium"
+                          >
+                            <span>派飞复核</span>
+                            <ArrowUpRight className="w-3 h-3" />
+                          </Link>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">值守中</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           {/* Offline-to-Cloud Sync Ledger */}
